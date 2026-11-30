@@ -6,14 +6,18 @@ namespace Mortz.Server.Players;
 public sealed class Player(
     int peerId,
     string name,
-    byte skin = 0,
+    byte helmetStyle = 0,
+    byte bodyStyle = 0,
+    byte armorColor = 0,
     VerifiedAccount? account = null)
 {
     public int PeerId { get; } = peerId;
 
     public string Name { get; } = name;
 
-    public byte Skin { get; } = skin;
+    public byte HelmetStyle { get; } = helmetStyle;
+    public byte BodyStyle { get; } = bodyStyle;
+    public byte ArmorColor { get; } = armorColor;
 
     public VerifiedAccount? Account { get; } = account;
 }

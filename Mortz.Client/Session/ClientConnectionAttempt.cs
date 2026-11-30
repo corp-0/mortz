@@ -20,15 +20,12 @@ public sealed class ClientConnectionAttempt(int maxRetries)
     public string Address { get; private set; } = "";
     public int Port { get; private set; }
     public string PlayerName { get; private set; } = "";
-    public int Skin { get; private set; }
-
-    public void Start(string address, int port, string playerName, int skin = 0)
+    public void Start(string address, int port, string playerName)
     {
         _generation++;
         Address = address;
         Port = port;
         PlayerName = playerName;
-        Skin = skin;
         _retriesLeft = _maxRetries;
         _retryScheduled = false;
         _active = true;

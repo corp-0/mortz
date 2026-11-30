@@ -1,7 +1,7 @@
 namespace Mortz.E2E.Tests.Harness;
 
 /// <summary>What one scenario asks of the processes it starts. No seed: the
-/// boot seed reaches only skins and chat, and no scenario asserts on either.</summary>
+/// boot seed reaches only appearance and chat, and no scenario asserts on either.</summary>
 public sealed record ScenarioOptions
 {
     public required string Name { get; init; }

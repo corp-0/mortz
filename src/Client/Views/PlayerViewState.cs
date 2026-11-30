@@ -7,7 +7,6 @@ namespace Mortz.Client.Views;
 public readonly record struct PlayerViewState(
     Vector2 Feet,
     byte Aim,
-    byte Skin,
     byte Ammo,
     byte ReloadTicks,
     byte Health,
@@ -15,4 +14,5 @@ public readonly record struct PlayerViewState(
     byte ParryTicks,
     byte DashCooldown,
     byte SpawnImmunityTicks,
-    PlayerPresentationState Presentation = default);
+    PlayerPresentationState Presentation = default,
+    byte HelmetStyle = 0, byte BodyStyle = 0, byte ArmorColor = 0);

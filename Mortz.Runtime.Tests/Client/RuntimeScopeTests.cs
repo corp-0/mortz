@@ -99,7 +99,7 @@ public class RuntimeScopeTests
         Sender sender = new();
         using ClientConnectionScope session = new(router, sender, () => 1, sender);
         ClientMatchRuntime match = session.OpenMatch(7, MatchParticipation.Active, EmptyTerrain(), new MatchConfig(), MapZones.None, 1, _ => { }, () => 0);
-        session.Features.Feature<ClientPlayers>().Handle(new RosterMsg([new RosterEntry(1, "player", 0, null, 1)], Revision: 2));
+        session.Features.Feature<ClientPlayers>().Handle(new RosterMsg([new RosterEntry(1, "player", null, 1)], Revision: 2));
         MatchSnapshot current = new(1,
             [new ReplicatedPlayer(new PlayerState { PeerId = 1, Health = 100 }, default)],
             Generation: 7, RosterRevision: 2);
@@ -124,7 +124,7 @@ public class RuntimeScopeTests
         match.Handle(new MatchStartMsg(7));
         match.Tick(new PlayerInput(InputButtons.RIGHT));
         Assert.Equal(0, match.Predictor.NextSeq);
-        session.Features.Feature<ClientPlayers>().Handle(new RosterMsg([new RosterEntry(1, "player", 0, null, 1)], Revision: 2));
+        session.Features.Feature<ClientPlayers>().Handle(new RosterMsg([new RosterEntry(1, "player", null, 1)], Revision: 2));
         MatchSnapshot admitted = new(10,
             [new ReplicatedPlayer(new PlayerState { PeerId = 1, Health = 100, Position = new Vec2(12, 12) }, default)],
             Generation: 7, RosterRevision: 2);
@@ -165,7 +165,7 @@ public class RuntimeScopeTests
         MatchSnapshot live = initial with { Tick = 2 };
         Assert.False(match.AcceptSnapshot(live.SerializeFor(1), -1));
         session.Features.Feature<ClientPlayers>().Handle(new RosterMsg(
-            [new RosterEntry(1, "local", 0, null, 1), new RosterEntry(2, "remote", 0, null, 2)], Revision: 1));
+            [new RosterEntry(1, "local", null, 1), new RosterEntry(2, "remote", null, 2)], Revision: 1));
         Assert.True(match.AcceptSnapshot(live.SerializeFor(1), -1));
         Assert.False(match.AcceptSnapshot([.. live.SerializeFor(1), 0], -1));
         Assert.False(match.AcceptSnapshot([0], -1));

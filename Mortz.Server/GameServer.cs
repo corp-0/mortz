@@ -74,7 +74,8 @@ public sealed class GameServer : IDisposable, IHandle<Player, PhaseReadyMsg>
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _link.BeginLoading(admitted.PeerId, _phases.Generation, _clock.Ms);
-        Player player = _roster.Join(admitted.PeerId, admitted.Name, admitted.Skin, admitted.Account);
+        Player player = _roster.Join(admitted.PeerId, admitted.Name, admitted.HelmetStyle,
+            admitted.BodyStyle, admitted.ArmorColor, admitted.Account);
         _scope.Raise<IObservePlayers>(feature => feature.PlayerJoined(player));
         _phases.Load(player);
     }

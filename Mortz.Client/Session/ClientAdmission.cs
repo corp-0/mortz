@@ -25,14 +25,16 @@ public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTran
     public event Action<AdmissionMode>? Accepted;
     public event Action<AdmissionRejection>? Rejected;
 
-    public void Begin(string name, int skin, ulong now, ulong knownRecipient = 0)
+    public void Begin(string name, byte helmetStyle, byte bodyStyle, byte armorColor,
+        ulong now, ulong knownRecipient = 0)
     {
         Reset();
         _knownRecipient = knownRecipient;
         _steam = tickets.Available;
         _deadline = AdmissionLimits.Deadline(now, AdmissionLimits.CLIENT_MS);
         Stage = ClientAdmissionStage.OFFER;
-        transport.Hello(new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, name, skin, _steam));
+        transport.Hello(new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, name, _steam,
+            helmetStyle, bodyStyle, armorColor));
     }
 
     public void Offer(AdmissionOffer offer, ulong now)

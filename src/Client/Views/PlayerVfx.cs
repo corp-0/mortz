@@ -9,11 +9,9 @@ public abstract partial class PlayerVfx : Node2D
 }
 
 public readonly record struct PlayerVisualPose(
+    Texture2D HelmetTexture,
     Texture2D BodyTexture,
-    int BodyHframes,
-    int BodyVframes,
-    int BodyFrame,
-    bool BodyFlipH,
+    bool FlipH,
     Texture2D LauncherTexture,
     Vector2 LauncherPosition,
     Vector2 LauncherScale,
@@ -25,11 +23,16 @@ public readonly record struct PlayerVisualPose(
     public void ApplyBody(Sprite2D body)
     {
         body.Texture = BodyTexture;
-        body.Hframes = BodyHframes;
-        body.Vframes = BodyVframes;
-        body.Frame = BodyFrame;
-        body.FlipH = BodyFlipH;
+        body.FlipH = FlipH;
         body.Visible = BodyVisible;
+    }
+
+    public void ApplyAppearance(Sprite2D body, Sprite2D helmet)
+    {
+        ApplyBody(body);
+        helmet.Texture = HelmetTexture;
+        helmet.FlipH = FlipH;
+        helmet.Visible = BodyVisible;
     }
 
     public void ApplyLauncher(Node2D aimPivot, Sprite2D launcher)

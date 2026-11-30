@@ -361,7 +361,7 @@ public class ClientAdmissionTests
             Admission.Accepted += Accepted.Add;
             Admission.Rejected += Rejected.Add;
         }
-        public void Begin(ulong known = 0) => Admission.Begin("name", 0, Now, known);
+        public void Begin(ulong known = 0) => Admission.Begin("name", 0, 0, 0, Now, known);
         public void Offer() => Admission.Offer(new AdmissionOffer(1, AdmissionMode.STEAM, 99), Now);
         public void Hello(AdmissionHello hello) => Hellos.Add(hello);
         public void Proof(SteamProof proof) => Proofs.Add(proof);

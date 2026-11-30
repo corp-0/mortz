@@ -119,7 +119,6 @@ public partial class KillingSpreeDebug : Node2D
     private void ApplyPlayer() => _player.Apply(new PlayerViewState(
         Feet: _feet,
         Aim: _aim,
-        Skin: 0,
         Ammo: _stats.MaxAmmo,
         ReloadTicks: 0,
         Health: _stats.MaxHealth,

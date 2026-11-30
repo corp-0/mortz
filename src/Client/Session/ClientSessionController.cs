@@ -67,7 +67,6 @@ public partial class ClientSessionController : Node, ISessionExit,
     private Task<HostControlMessage>? _localStartup;
     private Task? _localStop;
     private string _hostPlayerName = "";
-    private int _hostSkin;
     private bool _subscribed;
 
     [Dependency]
@@ -98,16 +97,9 @@ public partial class ClientSessionController : Node, ISessionExit,
         if (autoConnect == null)
             return;
         string playerName = CmdArgs.GetValue("--name") ?? Settings.PlayerName;
-        int skin = CmdArgs.GetInt("--skin", Settings.Skin);
-        if (!ClientSettings.IsValidSkin(skin))
-        {
-            _log.Error("invalid --skin {Skin}, using 0", skin);
-            skin = 0;
-        }
-
         ulong steamId = ulong.TryParse(CmdArgs.GetValue("--steam-id"), out ulong id) ? id : 0;
         StartConnecting(autoConnect, CmdArgs.GetInt("--port", NetConfig.DEFAULT_PORT),
-            playerName, skin, steamId);
+            playerName, steamId);
     }
 
     public void OnExitTree()
@@ -133,7 +125,7 @@ public partial class ClientSessionController : Node, ISessionExit,
     }
 
     public void OnHostRequested(int port, string playerName, string adminPassword,
-        string serverName, int skin = 0, bool allowJoinInProgress = true)
+        string serverName, bool allowJoinInProgress = true)
     {
         if (_localStop is { IsCompleted: false })
         {
@@ -155,7 +147,6 @@ public partial class ClientSessionController : Node, ISessionExit,
                 localAdminPassword, serverName, allowJoinInProgress));
             _pendingLocalAdminPassword = localAdminPassword;
             _hostPlayerName = playerName;
-            _hostSkin = skin;
             _menu?.SetStatus("Starting local server...");
         }
         catch (Exception exception)
@@ -164,13 +155,13 @@ public partial class ClientSessionController : Node, ISessionExit,
         }
     }
 
-    public void OnJoinRequested(string address, int port, string playerName, int skin = 0)
+    public void OnJoinRequested(string address, int port, string playerName)
     {
         if (_session.Stage is not (ClientSessionStage.MENU or ClientSessionStage.CONNECTING))
             return;
         StopLocalServer();
         _pendingLocalAdminPassword = null;
-        StartConnecting(address, port, playerName, skin);
+        StartConnecting(address, port, playerName);
     }
 
     private void OnBrowserJoinRequested(ServerJoinRequest request)
@@ -179,7 +170,7 @@ public partial class ClientSessionController : Node, ISessionExit,
             return;
         StopLocalServer();
         _pendingLocalAdminPassword = null;
-        StartConnecting(request.Address, request.Port, Settings.PlayerName, Settings.Skin, request.KnownSteamAccountId,
+        StartConnecting(request.Address, request.Port, Settings.PlayerName, request.KnownSteamAccountId,
             request.RelayOnly);
     }
 
@@ -202,7 +193,7 @@ public partial class ClientSessionController : Node, ISessionExit,
                 HostControlMessage ready = startup.GetAwaiter().GetResult();
                 _log.Information("local server ready at {Address}:{Port}, query port {QueryPort}",
                     ready.Address, ready.GamePort, ready.QueryPort);
-                StartConnecting(ready.Address, ready.GamePort, _hostPlayerName, _hostSkin);
+                StartConnecting(ready.Address, ready.GamePort, _hostPlayerName);
             }
             catch (Exception exception)
             {
@@ -275,7 +266,7 @@ public partial class ClientSessionController : Node, ISessionExit,
         _subscribed = false;
     }
 
-    private void StartConnecting(string address, int port, string playerName, int skin, ulong knownRecipient = 0,
+    private void StartConnecting(string address, int port, string playerName, ulong knownRecipient = 0,
         bool relayOnly = false)
     {
         if (!_session.TryBeginConnecting())
@@ -286,7 +277,7 @@ public partial class ClientSessionController : Node, ISessionExit,
         _relayDeadline = Time.GetTicksMsec() + RELAY_WAIT_MS;
         _joinGeneration++;
         _browser?.Close();
-        _connection.Start(address, port, playerName, skin);
+        _connection.Start(address, port, playerName);
         _pendingMatch = null;
         _menu?.SetStatus($"Connecting to {address}:{port}...");
         _log.Information("connecting to {Address}:{Port}", address, port);
@@ -346,7 +337,8 @@ public partial class ClientSessionController : Node, ISessionExit,
         _connection.Connected();
         _log.Information("connected, peer id {PeerId}", Network.LocalPeerId);
         _menu?.SetStatus("Waiting for admission...");
-        _admission!.Begin(_connection.PlayerName, _connection.Skin, Time.GetTicksMsec(), _knownRecipient);
+        _admission!.Begin(_connection.PlayerName, (byte)Settings.HelmetStyle,
+            (byte)Settings.BodyStyle, (byte)Settings.ArmorColor, Time.GetTicksMsec(), _knownRecipient);
     }
 
     private void OnOffer(AdmissionOffer offer)

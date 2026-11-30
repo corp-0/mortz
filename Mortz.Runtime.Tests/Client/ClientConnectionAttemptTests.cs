@@ -6,15 +6,15 @@ namespace Mortz.Runtime.Tests.Client;
 public class ClientConnectionAttemptTests
 {
     [Fact]
-    public void AttemptKeepsTheSelectedSkinAcrossRetries()
+    public void AttemptKeepsItsPlayerNameAcrossRetries()
     {
         ClientConnectionAttempt attempt = new(maxRetries: 2);
 
-        attempt.Start("server", 7777, "player", skin: 24);
+        attempt.Start("server", 7777, "player");
         ConnectionFailure failure = attempt.Failed();
         Assert.True(attempt.BeginScheduledRetry(failure.Generation));
 
-        Assert.Equal(24, attempt.Skin);
+        Assert.Equal("player", attempt.PlayerName);
     }
 
     [Fact]

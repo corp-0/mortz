@@ -98,7 +98,7 @@ public class HealthTests
         Assert.Equal(0, w.Players[VICTIM].Health);
         Assert.True(w.Players[VICTIM].RespawnTicks > 0, "the blast must not restart or cancel the corpse");
 
-        // Delay over: fresh spawn, same skin.
+        // Delay over: fresh spawn; cosmetic identity stays outside simulation state.
         Step(w, ref seq, SimConfig.RESPAWN_DELAY_TICKS, InputButtons.NONE);
         Assert.Equal(SimConfig.MAX_HEALTH, w.Players[VICTIM].Health);
         Assert.Equal(0, w.Players[VICTIM].RespawnTicks);

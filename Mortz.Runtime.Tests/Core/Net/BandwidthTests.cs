@@ -7,6 +7,7 @@ using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Roster;
 using Mortz.Protocol.Replication;
 using Mortz.Protocol.Terrain;
+using Mortz.Runtime.Tests.Net;
 using Xunit;
 using Combat = Mortz.Core.Match.Configuration.Combat;
 
@@ -28,20 +29,36 @@ public class BandwidthTests
             simulation.Tick,
             [.. simulation.Players.Select(player => new ReplicatedPlayer(
                 player,
-                default))]);
+                default,
+                HelmetStyle: HelmetStyleFor(player.PeerId),
+                BodyStyle: BodyStyleFor(player.PeerId),
+                ArmorColor: ArmorColorFor(player.PeerId)))]);
         byte[] data = snapshot.SerializeFor(localPeerId: 1);
         byte[] fullData = snapshot.Serialize();
-        RosterSnapshot roster = new([.. simulation.Players
-            .Select(p => new RosterEntry(p.PeerId, $"Player {p.PeerId}",
-                0, p.Team, (byte)p.PeerId))
-        ]);
+        RosterEntry[] rosterEntries = [.. simulation.Players
+            .Select(player => new RosterEntry(player.PeerId, $"Player {player.PeerId}",
+                player.Team, (byte)player.PeerId,
+                HelmetStyleFor(player.PeerId), BodyStyleFor(player.PeerId), ArmorColorFor(player.PeerId)))];
+        RosterSnapshot roster = new(rosterEntries);
         MatchSnapshot restored = MatchSnapshot.Deserialize(data, roster);
 
-        Assert.Equal(172, data.Length); // one local record, seven compact remote records
-        Assert.Equal(309, fullData.Length); // eight full records
+        byte[] rosterPayload = RosterMsg.Serialize(new RosterMsg(rosterEntries));
+        RosterEntry[] defaultAppearanceEntries = [.. rosterEntries.Select(entry =>
+            new RosterEntry(entry.PeerId, entry.Name, entry.Team, entry.Slot))];
+        byte[] defaultAppearancePayload = RosterMsg.Serialize(new RosterMsg(defaultAppearanceEntries));
+        NetRouter router = new();
+        ClientProbe<RosterMsg> rosterProbe = new();
+        router.Add(rosterProbe);
+        Assert.True(router.Dispatch(RosterMsg.MsgId, rosterPayload));
+
+        Assert.Equal(164, data.Length); // includes three appearance bytes per player
+        Assert.Equal(301, fullData.Length); // includes three appearance bytes per player
+        Assert.Equal(NetConfig.MAX_PLAYERS * 3, rosterPayload.Length - defaultAppearancePayload.Length);
+        Assert.Equal(rosterEntries, Assert.Single(rosterProbe.Messages).Entries);
         Assert.Equal(NetConfig.MAX_PLAYERS, restored.Players.Length);
-        // Static identity values come from RosterMsg on the slot-id path.
-        Assert.Equal(0, restored.Players[0].Skin);
+        Assert.Equal(HelmetStyleFor(1), restored.Players[0].HelmetStyle);
+        Assert.Equal(BodyStyleFor(1), restored.Players[0].BodyStyle);
+        Assert.Equal(ArmorColorFor(1), restored.Players[0].ArmorColor);
         Assert.Equal(simulation.Players[0].PrevButtons,
             restored.Players[0].Simulation.PrevButtons);
         Assert.Equal(simulation.Players[0].SpawnImmunityFireThroughSeq,
@@ -49,10 +66,16 @@ public class BandwidthTests
         Assert.Equal(simulation.Players[1].Position, restored.Players[1].Simulation.Position);
         Assert.Equal(simulation.Players[1].SpawnImmunityTicks,
             restored.Players[1].Simulation.SpawnImmunityTicks);
-        Assert.Equal(0, restored.Players[1].Skin);
+        Assert.Equal(HelmetStyleFor(2), restored.Players[1].HelmetStyle);
+        Assert.Equal(BodyStyleFor(2), restored.Players[1].BodyStyle);
+        Assert.Equal(ArmorColorFor(2), restored.Players[1].ArmorColor);
         Assert.Equal(Vec2.Zero,
             restored.Players[1].Simulation.Velocity); // render-only remote record
     }
+
+    private static byte HelmetStyleFor(int peerId) => (byte)(peerId + 10);
+    private static byte BodyStyleFor(int peerId) => (byte)(peerId + 3);
+    private static byte ArmorColorFor(int peerId) => (byte)((peerId - 1) % ArmorColorStates.Count);
 
     [Fact]
     public void LiveMatchSnapshot_RejectsTrailingBytes()

@@ -21,7 +21,10 @@ public partial class PlayerView : Node2D
     private const int IMMUNITY_TOGGLES_PER_SECOND = 10;
     private const byte IMMUNITY_FLICKER_TICKS = SimConfig.TICK_RATE / IMMUNITY_TOGGLES_PER_SECOND;
 
-    [Export] private Sprite2D _body = null!;
+    [Export] private Sprite2D _helmetLayer = null!;
+    [Export] private Sprite2D _bodyLayer = null!;
+    [Export] private Texture2D _helmetSheet = null!;
+    [Export] private Texture2D _armorSheet = null!;
     [Export] private Node2D _aimPivot = null!;
     [Export] private Sprite2D _launcher = null!;
     [Export] private PlayerReloadIndicator _reloadBar = null!;
@@ -95,13 +98,21 @@ public partial class PlayerView : Node2D
         // player's camera lingers on the death spot until the respawn.
         Visible = next.Health > 0;
         bool spawnProtectedVisible = SpawnProtectedSpriteVisible(next.SpawnImmunityTicks);
-        _body.Visible = spawnProtectedVisible;
+        _helmetLayer.Visible = spawnProtectedVisible;
+        _bodyLayer.Visible = spawnProtectedVisible;
         _aimPivot.Visible = spawnProtectedVisible;
         _reloadBar.Apply(next.Ammo, next.ReloadTicks);
         Vector2 nextPosition = new(next.Feet.X, next.Feet.Y - SimConfig.PLAYER_HALF_HEIGHT);
         Vector2 displacement = _previous == null ? Vector2.Zero : nextPosition - Position;
         Position = nextPosition;
-        _body.Frame = next.Skin % SimConfig.SKIN_COUNT;
+        Texture2D helmetTexture = FullFrame(
+            _helmetSheet ?? throw new InvalidOperationException("Helmet sprite sheet is missing."), next.HelmetStyle);
+        Texture2D bodyTexture = FullFrame(
+            _armorSheet ?? throw new InvalidOperationException("Body sprite sheet is missing."), next.BodyStyle);
+        _helmetLayer.Texture = helmetTexture;
+        _bodyLayer.Texture = bodyTexture;
+        _helmetLayer.Modulate = Colors.White;
+        _bodyLayer.Modulate = Colors.White;
 
         Vec2 aimDir = PlayerInput.AimToDir(next.Aim);
         _aimPivot.Rotation = MathF.Atan2(aimDir.Y, aimDir.X);
@@ -109,21 +120,20 @@ public partial class PlayerView : Node2D
         // flipping it across the barrel axis keeps the art upright while the
         // barrel stays on the aim. The body just faces wherever you aim.
         bool aimingLeft = aimDir.X < 0f;
-        _body.FlipH = aimingLeft;
+        _helmetLayer.FlipH = aimingLeft;
+        _bodyLayer.FlipH = aimingLeft;
         _launcher.FlipV = aimingLeft;
         PlayerVisualPose pose = new(
-            _body.Texture,
-            _body.Hframes,
-            _body.Vframes,
-            _body.Frame,
-            _body.FlipH,
+            helmetTexture,
+            bodyTexture,
+            aimingLeft,
             _launcher.Texture,
             _launcher.Position,
             _launcher.Scale,
             _aimPivot.Rotation,
             _launcher.FlipV,
             displacement,
-            Visible && _body.Visible);
+            Visible && spawnProtectedVisible);
         _vfx.Apply(next, pose);
 
         if (DrawSimBoxes != _boxVisible)
@@ -161,7 +171,25 @@ public partial class PlayerView : Node2D
         if (_hitFlash <= 0f)
             return;
         _hitFlash = MathF.Max(0f, _hitFlash - (float)delta);
-        _body.Modulate = Colors.White.Lerp(Colors.Red, _hitFlash / HIT_FLASH_TIME);
+        Color flash = Colors.White.Lerp(Colors.Red, _hitFlash / HIT_FLASH_TIME);
+        _helmetLayer.Modulate = flash;
+        _bodyLayer.Modulate = flash;
+    }
+
+    private static AtlasTexture FullFrame(Texture2D sheet, byte style)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        int frameWidth = sheet.GetWidth() / SimConfig.APPEARANCE_SHEET_COLUMNS;
+        int rows = (SimConfig.APPEARANCE_STYLE_COUNT + SimConfig.APPEARANCE_SHEET_COLUMNS - 1) / SimConfig.APPEARANCE_SHEET_COLUMNS;
+        int frameHeight = sheet.GetHeight() / rows;
+        int frame = style % SimConfig.APPEARANCE_STYLE_COUNT;
+        int x = frame % SimConfig.APPEARANCE_SHEET_COLUMNS * frameWidth;
+        int y = frame / SimConfig.APPEARANCE_SHEET_COLUMNS * frameHeight;
+        return new AtlasTexture
+        {
+            Atlas = sheet,
+            Region = new Rect2(x, y, frameWidth, frameHeight),
+        };
     }
 
     public override void _Draw()

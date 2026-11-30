@@ -22,8 +22,10 @@ public static class AdmissionWire
         w.Write(hello.ProtocolVersion);
         w.Write(hello.SchemaHash);
         w.Write(hello.Name);
-        w.Write(hello.Skin);
         w.Write(hello.Steam);
+        w.Write(hello.HelmetStyle);
+        w.Write(hello.BodyStyle);
+        w.Write(hello.ArmorColor);
     });
 
     public static byte[] Encode(SteamProof proof) => Write(Type.PROOF, w =>
@@ -70,9 +72,10 @@ public static class AdmissionWire
         {
             // Another version's Hello may be shaped differently, so skip the rest.
             r.BaseStream.Seek(0, SeekOrigin.End);
-            return new AdmissionHello(version, 0, "", 0, false);
+            return new AdmissionHello(version, 0, "", false);
         }
-        return new AdmissionHello(version, r.ReadUInt64(), NetIo.ReadString(r), r.ReadInt32(), r.ReadBoolean());
+        return new AdmissionHello(version, r.ReadUInt64(), NetIo.ReadString(r), r.ReadBoolean(),
+            r.ReadByte(), r.ReadByte(), r.ReadByte());
     }
 
     /// <summary>Server-to-client frames: offer, accepted, rejected or <see cref="PeerAssigned"/>.

@@ -163,12 +163,15 @@ public class SimWorldTests
     }
 
     [Fact]
-    public void SnapshotProjectionCarriesTheRequestedSkin()
+    public void SnapshotProjectionCarriesTheRequestedAppearance()
     {
         MatchSnapshot snapshot = new(1,
-            [new ReplicatedPlayer(new PlayerState { PeerId = 1 }, default, Skin: 24)]);
+            [new ReplicatedPlayer(new PlayerState { PeerId = 1 }, default, HelmetStyle: 24, BodyStyle: 12, ArmorColor: 3)]);
         MatchSnapshot restored = MatchSnapshot.Deserialize(snapshot.Serialize());
-        Assert.Equal(24, Assert.Single(restored.Players).Skin);
+        ReplicatedPlayer restoredPlayer = Assert.Single(restored.Players);
+        Assert.Equal(24, restoredPlayer.HelmetStyle);
+        Assert.Equal(12, restoredPlayer.BodyStyle);
+        Assert.Equal(3, restoredPlayer.ArmorColor);
     }
 
     [Fact]

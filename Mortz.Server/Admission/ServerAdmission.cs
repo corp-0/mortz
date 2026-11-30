@@ -6,7 +6,8 @@ using Mortz.Protocol.Net.Names;
 
 namespace Mortz.Server.Admission;
 
-public readonly record struct AdmittedPlayer(int PeerId, string Name, int Skin, VerifiedAccount? Account = null);
+public readonly record struct AdmittedPlayer(int PeerId, string Name, byte HelmetStyle, byte BodyStyle = 0,
+    byte ArmorColor = 0, VerifiedAccount? Account = null);
 
 public interface IServerAdmissionTransport
 {
@@ -27,7 +28,7 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
         public Stage Stage;
         public ulong Deadline = deadline;
         public string Name = "";
-        public int Skin;
+        public byte HelmetStyle, BodyStyle, ArmorColor;
         public AdmissionMode Mode;
         public ulong AccountId;
         public bool Reserved;
@@ -82,7 +83,8 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
             Reject(peerId, AdmissionRejection.INCOMPATIBLE);
             return;
         }
-        if (hello.Name == null || hello.Name.Length > NetConfig.MAX_NAME_LENGTH || hello.Skin is < 0 or >= SimConfig.SKIN_COUNT)
+        if (hello.Name == null || hello.Name.Length > NetConfig.MAX_NAME_LENGTH ||
+            hello.HelmetStyle >= SimConfig.APPEARANCE_STYLE_COUNT || hello.BodyStyle >= SimConfig.APPEARANCE_STYLE_COUNT || hello.ArmorColor >= ArmorColorStates.Count)
         {
             Reject(peerId, AdmissionRejection.INVALID_PROFILE);
             return;
@@ -95,7 +97,9 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
         connection.Name = PlayerNameSanitizer.Sanitize(hello.Name);
         if (connection.Name.Length == 0)
             connection.Name = $"Player {peerId}";
-        connection.Skin = hello.Skin;
+        connection.HelmetStyle = hello.HelmetStyle;
+        connection.BodyStyle = hello.BodyStyle;
+        connection.ArmorColor = hello.ArmorColor;
         connection.Reserved = true;
         ulong recipient = verifier.Available ? verifier.ServerAccountId : 0;
         connection.Mode = hello.Steam && recipient != 0 ? AdmissionMode.STEAM : AdmissionMode.GUEST;
@@ -166,7 +170,8 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
     {
         connection.Stage = Stage.ADMITTED;
         transport.Accept(peerId, new AdmissionAccepted(connection.Attempt, connection.Mode));
-        Admitted?.Invoke(new AdmittedPlayer(peerId, connection.Name, connection.Skin,
+        Admitted?.Invoke(new AdmittedPlayer(peerId, connection.Name, connection.HelmetStyle,
+            connection.BodyStyle, connection.ArmorColor,
             connection.Mode == AdmissionMode.STEAM ? new VerifiedAccount(AccountProvider.STEAM, connection.AccountId) : null));
     }
 

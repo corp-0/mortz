@@ -80,8 +80,7 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
         MoveChild(_gameMap, 0);
         _localPlayer.Initialize(runtime);
         _spectator.Initialize(new Vector2(map.Width / 2f, map.Height / 2f));
-        _frameBuilder = new LiveMatchFrameBuilder((peerId, snapshotSkin) =>
-            Players.Find(peerId)?.Skin ?? snapshotSkin);
+        _frameBuilder = new LiveMatchFrameBuilder();
         _renderer = new MatchSceneRenderer(_players, _mortarClient.ViewManager, _ropes);
         _finalKillReplay.Initialize(_renderer);
         _hud.Configure(PlayerStats.Resolve(runtime.Config.ToMutable()));

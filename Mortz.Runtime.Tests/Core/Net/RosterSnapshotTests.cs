@@ -8,7 +8,7 @@ namespace Mortz.Runtime.Tests.Core.Net;
 public class RosterSnapshotTests
 {
     private static RosterEntry Row(int peerId, byte slot) =>
-        new(peerId, $"P{peerId}", 0, null, slot);
+        new(peerId, $"P{peerId}", null, slot);
 
     [Fact]
     public void ASlotHasExactlyOneHolder()
@@ -23,12 +23,12 @@ public class RosterSnapshotTests
     [Fact]
     public void APeerIsFoundByItsId()
     {
-        RosterSnapshot snapshot = new([new RosterEntry(11, "Alice", 4,
-            Team.RED, 1)]);
+        RosterSnapshot snapshot = new([new RosterEntry(11, "Alice",
+            Team.RED, 1, 4)]);
 
         Assert.True(snapshot.TryFind(11, out RosterEntry entry));
         Assert.Equal("Alice", entry.Name);
-        Assert.Equal(4, entry.Skin);
+        Assert.Equal(4, entry.HelmetStyle);
         Assert.False(snapshot.TryFind(22, out _));
     }
 

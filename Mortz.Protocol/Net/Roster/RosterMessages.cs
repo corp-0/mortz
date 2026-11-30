@@ -6,7 +6,8 @@ namespace Mortz.Protocol.Net.Roster;
 [NetRow]
 public readonly partial record struct RosterEntry
 {
-    public RosterEntry(int peerId, string name, byte skin, Team? team, byte slot)
+    public RosterEntry(int peerId, string name, Team? team, byte slot,
+        byte helmetStyle = 0, byte bodyStyle = 0, byte armorColor = 0)
     {
         if (peerId <= 0)
             throw new ArgumentOutOfRangeException(nameof(peerId));
@@ -14,16 +15,20 @@ public readonly partial record struct RosterEntry
             throw new ArgumentOutOfRangeException(nameof(slot));
         PeerId = peerId;
         Name = name;
-        Skin = skin;
         Team = team;
         Slot = slot;
+        HelmetStyle = helmetStyle;
+        BodyStyle = bodyStyle;
+        ArmorColor = armorColor;
     }
 
     public int PeerId { get; }
     public string Name { get; }
-    public byte Skin { get; }
     public Team? Team { get; }
     public byte Slot { get; }
+    public byte HelmetStyle { get; }
+    public byte BodyStyle { get; }
+    public byte ArmorColor { get; }
 }
 
 /// <summary>Sent at match start and after each in-game join or leave.</summary>

@@ -58,7 +58,7 @@ public class WireFrameTests
     [Fact]
     public void ClientAdmissionFramesRoundTrip()
     {
-        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "Gil", 3, true);
+        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "Gil", true, 3, 2, 1);
 
         Assert.Equal(hello, AdmissionWire.DecodeFromClient(AdmissionWire.Encode(hello)));
         var proof = (SteamProof)AdmissionWire.DecodeFromClient(AdmissionWire.Encode(new SteamProof(2, 77UL, [5, 6])))!;
@@ -94,7 +94,7 @@ public class WireFrameTests
     [Fact]
     public void FramesOnlyDecodeInTheirDirection()
     {
-        byte[] hello = AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION, 0, "a", 0, false));
+        byte[] hello = AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION, 0, "a", false));
         byte[] offer = AdmissionWire.Encode(new AdmissionOffer(1, AdmissionMode.GUEST, 0));
 
         Assert.Null(AdmissionWire.DecodeFromServer(hello));
@@ -105,7 +105,7 @@ public class WireFrameTests
     public void HelloFromAnotherVersionStillYieldsItsVersion()
     {
         // A future Hello with an extra field must still be read far enough to reject as INCOMPATIBLE.
-        byte[] future = [.. AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION + 1, 1, "x", 0, false)), 0xFF];
+        byte[] future = [.. AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION + 1, 1, "x", false)), 0xFF];
 
         AdmissionHello hello = Assert.IsType<AdmissionHello>(AdmissionWire.DecodeFromClient(future));
         Assert.Equal(NetConfig.PROTOCOL_VERSION + 1, hello.ProtocolVersion);
@@ -114,7 +114,7 @@ public class WireFrameTests
     [Fact]
     public void MalformedAdmissionIsIgnored()
     {
-        byte[] hello = AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION, 0, "name", 0, false));
+        byte[] hello = AdmissionWire.Encode(new AdmissionHello(NetConfig.PROTOCOL_VERSION, 0, "name", false));
 
         Assert.Null(AdmissionWire.DecodeFromClient(hello[..^2]));
         Assert.Null(AdmissionWire.DecodeFromClient([.. hello, 0]));
