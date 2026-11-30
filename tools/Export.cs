@@ -283,9 +283,9 @@ public static class Export
             throw new Exception($"no Godot.NET.Sdk version found in {csproj}");
         string want = match.Groups[1].Value;
 
-        string godot = Environment.GetEnvironmentVariable("GODOT_PATH") ?? FindGodot(want);
+        string godot = Environment.GetEnvironmentVariable("MORTZ_GODOT") ?? FindGodot(want);
         if (!File.Exists(godot))
-            throw new Exception($"Godot not found at {godot} (set GODOT_PATH to override)");
+            throw new Exception($"Godot not found at {godot} (set MORTZ_GODOT to override)");
 
         string reported = RunCapture(godot, ["--version"]).Trim();
         if (NormalizeVersion(reported) != NormalizeVersion(want))
@@ -296,11 +296,11 @@ public static class Export
     private static string FindGodot(string version)
     {
         if (!OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GODOT_ROOT") is null)
-            return ToolPath.Resolve("GODOT_PATH", "godot");
+            return ToolPath.Resolve("MORTZ_GODOT", "godot");
         string installs = Environment.GetEnvironmentVariable("GODOT_ROOT") ?? @"E:\filax\Godot";
         string dir = Path.Combine(installs, version);
         if (!Directory.Exists(dir))
-            throw new Exception($"no Godot {version} install under {installs} (set GODOT_PATH to override)");
+            throw new Exception($"no Godot {version} install under {installs} (set MORTZ_GODOT to override)");
         string[] hits = Directory.GetFiles(dir, OperatingSystem.IsWindows() ? "*_console.exe" : "*.x86_64");
         if (hits.Length != 1)
             throw new Exception($"expected one Godot executable in {dir}, found {hits.Length}");
