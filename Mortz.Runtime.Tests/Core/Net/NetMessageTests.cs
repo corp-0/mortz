@@ -53,8 +53,8 @@ public class NetMessageTests
 
         RosterEntry[] entries =
         [
-            new RosterEntry(1, "Gilles", 3, Team.BLUE, 1),
-            new RosterEntry(1789001122, "Player 2", 7, Team.RED, 2),
+            new RosterEntry(1, "Gilles", Team.BLUE, 1, 3),
+            new RosterEntry(1789001122, "Player 2", Team.RED, 2, 7),
         ];
         new RosterMsg(entries).Broadcast(router);
 
@@ -406,7 +406,7 @@ public class NetMessageTests
         ClientProbe<RosterMsg> roster = new();
         clientRouter.Add(roster);
 
-        RosterMsg rosterMessage = new([new RosterEntry(1, "x", 2, null, 1)]);
+        RosterMsg rosterMessage = new([new RosterEntry(1, "x", null, 1, 2)]);
         Assert.False(serverRouter.Dispatch(NetRegistry.ID_RosterMsg, SENDER,
             rosterMessage.Payload()));
         SetReadyMsg readyMessage = new(true);

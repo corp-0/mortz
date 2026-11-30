@@ -17,6 +17,7 @@ public partial class KillingSpreeAura : PlayerVfx
 
     [Export] private Shader _afterimageShader = null!;
     [Export] private Sprite2D _bodyGlint = null!;
+    [Export] private Sprite2D _helmetGlint = null!;
     [Export] private Node2D _aimPivot = null!;
     [Export] private Sprite2D _launcherGlint = null!;
 
@@ -99,7 +100,7 @@ public partial class KillingSpreeAura : PlayerVfx
     public override void Apply(in PlayerViewState state, in PlayerVisualPose pose)
     {
         SetMagnitude(state.Presentation.KillingSpreeMagnitude);
-        pose.ApplyBody(_bodyGlint);
+        pose.ApplyAppearance(_bodyGlint, _helmetGlint);
         pose.ApplyLauncher(_aimPivot, _launcherGlint);
 
         foreach (Afterimage afterimage in _afterimages)
@@ -182,10 +183,14 @@ public partial class KillingSpreeAura : PlayerVfx
         Sprite2D body = new()
         {
             Texture = pose.BodyTexture,
-            Hframes = pose.BodyHframes,
-            Vframes = pose.BodyVframes,
-            Frame = pose.BodyFrame,
-            FlipH = pose.BodyFlipH,
+            FlipH = pose.FlipH,
+            Material = material,
+        };
+        Sprite2D helmet = new()
+        {
+            Texture = pose.HelmetTexture,
+            FlipH = pose.FlipH,
+            ZIndex = 1,
             Material = material,
         };
 
@@ -204,6 +209,7 @@ public partial class KillingSpreeAura : PlayerVfx
 
         AddChild(root);
         root.AddChild(body);
+        root.AddChild(helmet);
         root.AddChild(aimPivot);
         aimPivot.AddChild(launcher);
         _afterimages.Add(new Afterimage(root, material));

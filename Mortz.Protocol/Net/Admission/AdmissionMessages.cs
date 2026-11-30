@@ -23,7 +23,8 @@ public enum AdmissionRejection
     SERVER_STOPPED,
 }
 
-public readonly record struct AdmissionHello(int ProtocolVersion, ulong SchemaHash, string Name, int Skin, bool Steam);
+public readonly record struct AdmissionHello(int ProtocolVersion, ulong SchemaHash, string Name, bool Steam,
+    byte HelmetStyle = 0, byte BodyStyle = 0, byte ArmorColor = 0);
 public readonly record struct AdmissionOffer(int Attempt, AdmissionMode Mode, ulong ServerAccountId);
 public readonly record struct AdmissionAccepted(int Attempt, AdmissionMode Mode);
 public readonly record struct AdmissionRejected(int Attempt, AdmissionRejection Reason);

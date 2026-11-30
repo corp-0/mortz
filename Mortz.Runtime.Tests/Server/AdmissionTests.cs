@@ -344,21 +344,21 @@ public class AdmissionTests
     {
         using Fixture f = new();
         f.Admission.Connected(2, 0);
-        f.Admission.Hello(2, new AdmissionHello(protocol, schema, "name", 0, true), 0);
+        f.Admission.Hello(2, new AdmissionHello(protocol, schema, "name", true), 0);
         Assert.Equal(AdmissionRejection.INCOMPATIBLE, Assert.Single(f.Rejections).Reason);
         Assert.Empty(f.Offers);
     }
 
     [Theory]
-    [InlineData(-1, "name")]
-    [InlineData(999, "name")]
+    [InlineData(255, "name")]
+    [InlineData(25, "name")]
     [InlineData(0, "1234567890123456789012345")]
     [InlineData(0, null)]
-    public void InvalidProfileIsRejectedBeforeReservation(int skin, string? name)
+    public void InvalidProfileIsRejectedBeforeReservation(int helmetStyle, string? name)
     {
         using Fixture f = new();
         f.Admission.Connected(2, 0);
-        f.Admission.Hello(2, Fixture.Hello with { Skin = skin, Name = name! }, 0);
+        f.Admission.Hello(2, Fixture.Hello with { HelmetStyle = (byte)helmetStyle, Name = name! }, 0);
         Assert.Equal(AdmissionRejection.INVALID_PROFILE, Assert.Single(f.Rejections).Reason);
         Assert.Equal(0, f.Admission.ReservedCount);
     }
@@ -392,7 +392,7 @@ public class AdmissionTests
 
     public class Fixture : RecordingTransport, IDisposable
     {
-        public static readonly AdmissionHello Hello = new(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "player", 0, true);
+        public static readonly AdmissionHello Hello = new(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "player", true);
         public readonly Backend Backend = new();
         public readonly VerificationSessions Sessions;
         public readonly ServerAdmission Admission;

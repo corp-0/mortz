@@ -7,7 +7,7 @@ using Mortz.Protocol.Replication;
 namespace Mortz.Client.Views;
 
 /// <summary>Samples live interpolation and prediction without touching scene nodes.</summary>
-public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
+public sealed class LiveMatchFrameBuilder
 {
     public PresentedMatchFrame Build(
         float tick,
@@ -23,16 +23,20 @@ public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
         ImmutableArray<PresentedPlayer>.Builder players = ImmutableArray.CreateBuilder<PresentedPlayer>();
         ImmutableArray<RopeSegment>.Builder ropes = ImmutableArray.CreateBuilder<RopeSegment>();
         PlayerPresentationState localPresentation = default;
+        byte localHelmetStyle = 0, localBodyStyle = 0, localArmorColor = 0;
 
         foreach (RenderPlayer player in remoteState.Players)
         {
             if (player.PeerId == localId)
             {
                 localPresentation = player.Presentation;
+                localHelmetStyle = player.HelmetStyle;
+                localBodyStyle = player.BodyStyle;
+                localArmorColor = player.ArmorColor;
                 continue;
             }
 
-            PlayerViewState viewState = ViewState(player, sampleSkin(player.PeerId, player.Skin));
+            PlayerViewState viewState = ViewState(player);
             players.Add(new PresentedPlayer(player.PeerId, viewState));
             if (player.Rope != RopeMode.NONE)
             {
@@ -48,7 +52,6 @@ public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
             PlayerViewState viewState = new(
                 feet + localCorrection,
                 localAim,
-                sampleSkin(localId, 0),
                 local.Ammo,
                 local.ReloadTicks,
                 local.Health,
@@ -56,7 +59,8 @@ public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
                 local.ParryTicks,
                 local.DashCooldown,
                 local.SpawnImmunityTicks,
-                localPresentation);
+                localPresentation,
+                localHelmetStyle, localBodyStyle, localArmorColor);
             players.Add(new PresentedPlayer(localId, viewState));
             if (local.Rope != RopeMode.NONE)
             {
@@ -106,10 +110,9 @@ public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
         (!predictedSeqs.Contains(mortar.SpawnSeq) &&
          !completedSeqs.Contains(mortar.SpawnSeq));
 
-    private static PlayerViewState ViewState(in RenderPlayer player, byte skin) => new(
+    private static PlayerViewState ViewState(in RenderPlayer player) => new(
         new Vector2(player.Position.X, player.Position.Y),
         player.Aim,
-        skin,
         player.Ammo,
         player.ReloadTicks,
         player.Health,
@@ -117,7 +120,8 @@ public sealed class LiveMatchFrameBuilder(Func<int, byte, byte> sampleSkin)
         player.ParryTicks,
         player.DashCooldown,
         player.SpawnImmunityTicks,
-        player.Presentation);
+        player.Presentation,
+        player.HelmetStyle, player.BodyStyle, player.ArmorColor);
 
     private static Vector2 BodyCenter(Vec2 feet) =>
         new(feet.X, feet.Y - SimConfig.PLAYER_HALF_HEIGHT);

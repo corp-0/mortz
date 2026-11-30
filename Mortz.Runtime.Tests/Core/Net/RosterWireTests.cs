@@ -51,7 +51,7 @@ public class RosterWireTests
         return router.Dispatch(RosterMsg.MsgId, payload);
     }
 
-    /// <summary>One roster row, wire order: count, peer, name, skin, team, slot.</summary>
+    /// <summary>One roster row, wire order: count, peer, name, team, slot, helmet, body, armor color.</summary>
     private static byte[] RosterPayload(int peerId, byte slot)
     {
         using MemoryStream ms = new();
@@ -60,8 +60,10 @@ public class RosterWireTests
         w.Write(peerId);
         w.Write("A");
         w.Write((byte)0);
-        w.Write((byte)0);
         w.Write(slot);
+        w.Write((byte)0);
+        w.Write((byte)0);
+        w.Write((byte)0);
         w.Flush();
         return ms.ToArray();
     }

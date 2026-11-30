@@ -5,7 +5,7 @@
 [ext_resource type="FontFile" uid="uid://d0beohx8ly6m8" path="res://Assets/Fonts/Barlow_Condensed/BarlowCondensed-Black.ttf" id="3_0l28m"]
 [ext_resource type="FontFile" uid="uid://tah7qwxd4iyq" path="res://Assets/Fonts/Metal_Mania/MetalMania-Regular.ttf" id="4_bweax"]
 [ext_resource type="PackedScene" uid="uid://dd6fbi60r5yiv" path="res://src/Client/Menus/ServerBrowser.tscn" id="5_5r7pb"]
-[ext_resource type="PackedScene" uid="uid://b86jqbl2lr84v" path="res://src/Client/Menus/SettingsScreen.tscn" id="6_q4ni7"]
+[ext_resource type="PackedScene" uid="uid://b86jqbl2lr84v" path="res://src/Client/Menus/CustomizationScreen.tscn" id="6_q4ni7"]
 
 [sub_resource type="Animation" id="Animation_duaim"]
 length = 0.001
@@ -44,7 +44,7 @@ _data = {
 &"start_sequence": SubResource("Animation_lt8ac")
 }
 
-[node name="MainMenu" type="Control" unique_id=1489092193 node_paths=PackedStringArray("_backdrop", "_homePanel", "_browser", "_settingsScreen", "_hostPanel", "_serverNameEdit", "_portEdit", "_adminPasswordEdit", "_allowJip", "_status", "_player")]
+[node name="MainMenu" type="Control" unique_id=1489092193 node_paths=PackedStringArray("_backdrop", "_homePanel", "_browser", "_customizationScreen", "_hostPanel", "_serverNameEdit", "_portEdit", "_adminPasswordEdit", "_allowJip", "_status", "_player")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -57,7 +57,7 @@ script = ExtResource("1_ldg5h")
 _backdrop = NodePath("MenuBackdrop")
 _homePanel = NodePath("HomePanel")
 _browser = NodePath("ServerBrowser")
-_settingsScreen = NodePath("Settings")
+_customizationScreen = NodePath("Customization")
 _hostPanel = NodePath("MenuCenter/Menu/HostPanel")
 _serverNameEdit = NodePath("MenuCenter/Menu/HostPanel/ServerNameEdit")
 _portEdit = NodePath("MenuCenter/Menu/HostPanel/PortEdit")
@@ -214,9 +214,9 @@ text = "Join game"
 layout_mode = 2
 text = "Host game"
 
-[node name="Settings" type="Button" parent="HomePanel/HBoxContainer/VBoxContainer2" unique_id=140986444]
+[node name="Customization" type="Button" parent="HomePanel/HBoxContainer/VBoxContainer2" unique_id=140986444]
 layout_mode = 2
-text = "Settings"
+text = "Customize character"
 
 [node name="Exit" type="Button" parent="HomePanel/HBoxContainer/VBoxContainer2" unique_id=598760290]
 layout_mode = 2
@@ -226,7 +226,7 @@ text = "Exit"
 visible = false
 layout_mode = 1
 
-[node name="Settings" parent="." unique_id=1204551104 instance=ExtResource("6_q4ni7")]
+[node name="Customization" parent="." unique_id=1204551104 instance=ExtResource("6_q4ni7")]
 visible = false
 layout_mode = 1
 
@@ -237,5 +237,5 @@ libraries/ = SubResource("AnimationLibrary_duaim")
 [connection signal="pressed" from="MenuCenter/Menu/HostPanel/HostBackButton" to="." method="OnBackPressed"]
 [connection signal="pressed" from="HomePanel/HBoxContainer/VBoxContainer2/JoinButton" to="." method="OnJoinMenuPressed"]
 [connection signal="pressed" from="HomePanel/HBoxContainer/VBoxContainer2/HostButton" to="." method="OnHostMenuPressed"]
-[connection signal="pressed" from="HomePanel/HBoxContainer/VBoxContainer2/Settings" to="." method="OnSettingsPressed"]
+[connection signal="pressed" from="HomePanel/HBoxContainer/VBoxContainer2/Customization" to="." method="OnCustomizationPressed"]
 [connection signal="pressed" from="HomePanel/HBoxContainer/VBoxContainer2/Exit" to="." method="OnExitPressed"]

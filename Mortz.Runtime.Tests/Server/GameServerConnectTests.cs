@@ -24,10 +24,12 @@ public class GameServerConnectTests : IDisposable
         PlayerObserver observer = new();
         using TestServer server = new(observer: observer);
 
-        server.Server.Connect(new(7, "alice", 4));
+        server.Server.Connect(new(7, "alice", 4, 5, 2));
         server.Ready(7);
         Player player = Assert.IsType<Player>(observer.Joined);
-        Assert.Equal(4, player.Skin);
+        Assert.Equal(4, player.HelmetStyle);
+        Assert.Equal(5, player.BodyStyle);
+        Assert.Equal(2, player.ArmorColor);
 
         server.Receive(7, new SetReadyMsg(true));
         server.Tick();

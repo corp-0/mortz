@@ -6,15 +6,17 @@ namespace Mortz.Runtime.Tests.Server;
 public class RosterTests
 {
     [Fact]
-    public void ASelectedSkinBecomesPartOfThePlayerIdentity()
+    public void SelectedAppearanceBecomesPartOfThePlayerIdentity()
     {
         Roster roster = new();
 
-        Player player = roster.Join(1, "hello", requestedSkin: 24);
+        Player player = roster.Join(1, "hello", helmetStyle: 24, bodyStyle: 7, armorColor: 3);
 
-        Assert.Equal(24, player.Skin);
-        Assert.Throws<ArgumentOutOfRangeException>(() => roster.Join(2, "bad", -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => roster.Join(3, "bad", 25));
+        Assert.Equal(24, player.HelmetStyle);
+        Assert.Equal(7, player.BodyStyle);
+        Assert.Equal(3, player.ArmorColor);
+        Assert.Throws<ArgumentOutOfRangeException>(() => roster.Join(2, "bad", helmetStyle: 25));
+        Assert.Throws<ArgumentOutOfRangeException>(() => roster.Join(3, "bad", armorColor: 8));
     }
 
     [Fact]

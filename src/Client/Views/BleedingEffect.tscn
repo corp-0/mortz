@@ -7,7 +7,7 @@
 resource_local_to_scene = true
 shader = ExtResource("2_wounds")
 shader_parameter/wound_color = Color(0.72, 0.015, 0.02, 0.9)
-shader_parameter/frame_grid = Vector2(5, 5)
+shader_parameter/frame_grid = Vector2(1, 1)
 shader_parameter/coverage = 0.499999988824
 shader_parameter/seed = 0.0
 

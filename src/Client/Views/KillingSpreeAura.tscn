@@ -16,7 +16,7 @@ width = 32
 resource_local_to_scene = true
 shader = ExtResource("3_glint")
 shader_parameter/glint_gradient = SubResource("GradientTexture_glint")
-shader_parameter/frame_grid = Vector2(5, 5)
+shader_parameter/frame_grid = Vector2(1, 1)
 shader_parameter/sweep_duration = 0.32
 shader_parameter/pause_duration = 0.75
 shader_parameter/shine_size = 0.14
@@ -32,16 +32,21 @@ shader_parameter/pause_duration = 0.75
 shader_parameter/shine_size = 0.14
 shader_parameter/shine_angle = 45.0
 
-[node name="KillingSpreeAura" type="Node2D" unique_id=1486891993 node_paths=PackedStringArray("_bodyGlint", "_aimPivot", "_launcherGlint")]
+[node name="KillingSpreeAura" type="Node2D" unique_id=1486891993 node_paths=PackedStringArray("_bodyGlint", "_helmetGlint", "_aimPivot", "_launcherGlint")]
 visible = false
 script = ExtResource("1_spree")
 _afterimageShader = ExtResource("2_afterimage")
 _bodyGlint = NodePath("BodyGlint")
+_helmetGlint = NodePath("HelmetGlint")
 _aimPivot = NodePath("AimPivot")
 _launcherGlint = NodePath("AimPivot/LauncherGlint")
 metadata/_custom_type_script = "uid://ct4sbtbgyshib"
 
 [node name="BodyGlint" type="Sprite2D" parent="." unique_id=1270015344]
+material = SubResource("ShaderMaterial_body_glint")
+
+[node name="HelmetGlint" type="Sprite2D" parent="." unique_id=1270015345]
+z_index = 1
 material = SubResource("ShaderMaterial_body_glint")
 
 [node name="AimPivot" type="Node2D" parent="." unique_id=744102210]

@@ -93,9 +93,9 @@ public sealed class SnapshotBuffer
             // Aim and rope come from the newer snapshot as-is: the anchor is static
             // while attached, and the flying hook is too fast to bother lerping.
             // Ammo/reload/health too: they step at most once per snapshot anyway.
-            result.Add(new RenderPlayer(np.PeerId, pos, np.Aim, next.Skin, np.Rope, np.RopePoint,
+            result.Add(new RenderPlayer(np.PeerId, pos, np.Aim, np.Rope, np.RopePoint,
                 np.Ammo, np.ReloadTicks, np.Health, np.RespawnTicks, np.SpawnImmunityTicks,
-                np.ParryTicks, np.DashCooldown, next.Presentation));
+                np.ParryTicks, np.DashCooldown, next.Presentation, next.HelmetStyle, next.BodyStyle, next.ArmorColor));
         }
 
         return new InterpolatedState(result);

@@ -16,7 +16,7 @@ public partial class MainMenu : Control
 {
     [Signal]
     public delegate void HostRequestedEventHandler(int port, string playerName,
-        string adminPassword, string serverName, int skin, bool allowJoinInProgress);
+        string adminPassword, string serverName, bool allowJoinInProgress);
 
     [Signal]
     public delegate void NavigationRequestedEventHandler();
@@ -24,7 +24,7 @@ public partial class MainMenu : Control
     [Export] private MenuBackdrop _backdrop = null!;
     [Export] private Control _homePanel = null!;
     [Export] private ServerBrowser _browser = null!;
-    [Export] private SettingsScreen _settingsScreen = null!;
+    [Export] private CustomizationScreen _customizationScreen = null!;
     [Export] private Control _hostPanel = null!;
     [Export] private LineEdit _serverNameEdit = null!;
     [Export] private LineEdit _portEdit = null!;
@@ -51,8 +51,8 @@ public partial class MainMenu : Control
     {
         _portEdit.Text = NetConfig.DEFAULT_PORT.ToString();
         _browser.BackRequested += ShowHome;
-        _settingsScreen.BackRequested += OnSettingsBackRequested;
-        _settingsScreen.Saved += OnSettingsSaved;
+        _customizationScreen.BackRequested += OnCustomizationBackRequested;
+        _customizationScreen.Saved += OnCustomizationSaved;
 
         if (_backdrop.HasAnimatedBackground)
         {
@@ -66,8 +66,8 @@ public partial class MainMenu : Control
     public override void _ExitTree()
     {
         _browser.BackRequested -= ShowHome;
-        _settingsScreen.BackRequested -= OnSettingsBackRequested;
-        _settingsScreen.Saved -= OnSettingsSaved;
+        _customizationScreen.BackRequested -= OnCustomizationBackRequested;
+        _customizationScreen.Saved -= OnCustomizationSaved;
     }
 
     public override void _Input(InputEvent @event)
@@ -97,7 +97,7 @@ public partial class MainMenu : Control
     {
         _homePanel.Visible = panel == _homePanel;
         _browser.Visible = panel == _browser;
-        _settingsScreen.Visible = panel == _settingsScreen;
+        _customizationScreen.Visible = panel == _customizationScreen;
         _hostPanel.Visible = panel == _hostPanel;
     }
 
@@ -119,13 +119,13 @@ public partial class MainMenu : Control
         OpenHostPanel();
     }
 
-    public void OnSettingsPressed()
+    public void OnCustomizationPressed()
     {
         EmitSignal(SignalName.NavigationRequested);
         SetStatus("");
         _pendingAction = PendingAction.NONE;
-        ShowPanel(_settingsScreen);
-        _settingsScreen.Open();
+        ShowPanel(_customizationScreen);
+        _customizationScreen.Open();
     }
 
     public void OnBackPressed()
@@ -145,8 +145,7 @@ public partial class MainMenu : Control
             return;
         }
         EmitSignal(SignalName.HostRequested, port, Settings.PlayerName,
-            _adminPasswordEdit.Text, _serverNameEdit.Text.Trim(), Settings.Skin,
-            _allowJip.ButtonPressed);
+            _adminPasswordEdit.Text, _serverNameEdit.Text.Trim(), _allowJip.ButtonPressed);
     }
 
     private bool HasIdentity(PendingAction action)
@@ -154,12 +153,12 @@ public partial class MainMenu : Control
         if (Settings.HasIdentity)
             return true;
         _pendingAction = action;
-        ShowPanel(_settingsScreen);
-        _settingsScreen.Open("Pick your name and skin before you play.");
+        ShowPanel(_customizationScreen);
+        _customizationScreen.Open("Pick your name and appearance before you play.");
         return false;
     }
 
-    private void OnSettingsSaved()
+    private void OnCustomizationSaved()
     {
         PendingAction action = _pendingAction;
         _pendingAction = PendingAction.NONE;
@@ -176,7 +175,7 @@ public partial class MainMenu : Control
         ShowHome();
     }
 
-    private void OnSettingsBackRequested()
+    private void OnCustomizationBackRequested()
     {
         _pendingAction = PendingAction.NONE;
         ShowHome();

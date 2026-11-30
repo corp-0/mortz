@@ -73,24 +73,28 @@ animations = [{
 "speed": 5.0
 }]
 
-[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_body", "_aimPivot", "_launcher", "_reloadBar", "_nameplate", "_dashDust", "_typingAnimation", "_vfx")]
+[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_helmetLayer", "_bodyLayer", "_aimPivot", "_launcher", "_reloadBar", "_nameplate", "_dashDust", "_typingAnimation", "_vfx")]
 script = ExtResource("3_pview")
-_body = NodePath("PlayerSprite")
+_helmetLayer = NodePath("HelmetLayer")
+_bodyLayer = NodePath("BodyLayer")
+_helmetSheet = ExtResource("1_el0ul")
+_armorSheet = ExtResource("1_el0ul")
 _aimPivot = NodePath("AimPivot")
 _launcher = NodePath("AimPivot/Launcher")
-_reloadBar = NodePath("PlayerSprite/ReloadingTime")
+_reloadBar = NodePath("ReloadingTime")
 _nameplate = NodePath("Nameplate")
-_dashDust = NodePath("PlayerSprite/DashDust")
+_dashDust = NodePath("DashDust")
 _typingAnimation = NodePath("AnimatedSprite2D")
 _vfx = NodePath("Vfx")
 
-[node name="PlayerSprite" type="Sprite2D" parent="." unique_id=1209316856]
-texture = ExtResource("1_el0ul")
-hframes = 5
-vframes = 5
-region_rect = Rect2(0, 0, 32, 32)
+[node name="HelmetLayer" type="Sprite2D" parent="." unique_id=1845331941]
+z_index = 1
+texture_filter = 1
 
-[node name="ReloadingTime" type="ProgressBar" parent="PlayerSprite" unique_id=1801305937]
+[node name="BodyLayer" type="Sprite2D" parent="." unique_id=1845331942]
+texture_filter = 1
+
+[node name="ReloadingTime" type="ProgressBar" parent="." unique_id=1801305937]
 visible = false
 offset_left = -16.0
 offset_top = -16.0
@@ -100,7 +104,7 @@ max_value = 5.0
 show_percentage = false
 script = ExtResource("4_reload")
 
-[node name="DashDust" type="CPUParticles2D" parent="PlayerSprite" unique_id=771294055]
+[node name="DashDust" type="CPUParticles2D" parent="." unique_id=771294055]
 emitting = false
 amount = 16
 lifetime = 0.35
