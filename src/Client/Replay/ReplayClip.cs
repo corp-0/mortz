@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Mortz.Client.Replication;
 using Mortz.Client.Views;
 using Mortz.Core.Sim;
 
@@ -31,17 +32,17 @@ public sealed class ReplayClip
     private static PresentedMatchFrame Interpolate(
         PresentedMatchFrame older, PresentedMatchFrame newer, float amount, float tick)
     {
-        Dictionary<int, PresentedPlayer> oldPlayers = older.Players
+        Dictionary<int, RenderPlayer> oldPlayers = older.Players
             .ToDictionary(player => player.PeerId);
-        ImmutableArray<PresentedPlayer> players = newer.Players.Select(player =>
+        ImmutableArray<RenderPlayer> players = newer.Players.Select(player =>
         {
-            if (!oldPlayers.TryGetValue(player.PeerId, out PresentedPlayer previous))
+            if (!oldPlayers.TryGetValue(player.PeerId, out RenderPlayer previous))
                 return player;
-            PlayerViewState state = player.State with
+            PlayerState simulation = player.Simulation with
             {
-                Feet = previous.State.Feet.Lerp(player.State.Feet, amount),
+                Position = Vec2.Lerp(previous.Simulation.Position, player.Simulation.Position, amount),
             };
-            return new PresentedPlayer(player.PeerId, state);
+            return player with { Simulation = simulation };
         }).ToImmutableArray();
 
         Dictionary<PresentedMortarKey, PresentedMortar> oldMortars = older.Mortars

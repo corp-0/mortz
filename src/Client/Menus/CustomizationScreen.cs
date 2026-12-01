@@ -15,7 +15,7 @@ public partial class CustomizationScreen : Control
     [Signal] public delegate void SavedEventHandler();
 
     [Export] private LineEdit _playerNameEdit = null!;
-    [Export] private PlayerBody _preview = null!;
+    [Export] private PlayerRig _preview = null!;
     [Export] private Label _helmetPosition = null!;
     [Export] private Label _bodyPosition = null!;
     [Export] private Label _armorColorPosition = null!;

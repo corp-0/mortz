@@ -25,7 +25,6 @@ public static class MatchSnapshotWire
         foreach (ReplicatedPlayer player in snapshot.Players)
         {
             writer.Write(player.Presentation.KillingSpreeMagnitude);
-            writer.Write(player.Presentation.IsBleeding);
         }
         options.Objective.Write(ref writer, snapshot.Objective);
     }

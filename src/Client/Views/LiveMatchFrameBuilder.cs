@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Godot;
 using Mortz.Client.Replication;
 using Mortz.Core.Sim;
+using Mortz.Extensions;
 using Mortz.Protocol.Replication;
 
 namespace Mortz.Client.Views;
@@ -14,13 +14,13 @@ public sealed class LiveMatchFrameBuilder
         InterpolatedState remoteState,
         int localId,
         PlayerState? localState,
-        Vector2 localCorrection,
+        Vec2 localCorrection,
         byte localAim,
         IReadOnlyList<RenderMortar> authoritativeMortars,
         IReadOnlyList<(int SpawnSeq, MortarState Shell)> predictedMortars,
         IReadOnlySet<int> completedPredictedMortars)
     {
-        ImmutableArray<PresentedPlayer>.Builder players = ImmutableArray.CreateBuilder<PresentedPlayer>();
+        ImmutableArray<RenderPlayer>.Builder players = ImmutableArray.CreateBuilder<RenderPlayer>();
         ImmutableArray<RopeSegment>.Builder ropes = ImmutableArray.CreateBuilder<RopeSegment>();
         PlayerPresentationState localPresentation = default;
 
@@ -32,37 +32,17 @@ public sealed class LiveMatchFrameBuilder
                 continue;
             }
 
-            PlayerViewState viewState = ViewState(player);
-            players.Add(new PresentedPlayer(player.PeerId, viewState));
-            if (player.Rope != RopeMode.NONE)
-            {
-                ropes.Add(new RopeSegment(
-                    BodyCenter(player.Position),
-                    new Vector2(player.RopePoint.X, player.RopePoint.Y)));
-            }
+            AddPlayer(player, players, ropes);
         }
 
         if (localState is PlayerState local)
         {
-            Vector2 feet = new(local.Position.X, local.Position.Y);
-            PlayerViewState viewState = new(
-                feet + localCorrection,
-                localAim,
-                local.Ammo,
-                local.ReloadTicks,
-                local.Health,
-                local.RespawnTicks,
-                local.ParryTicks,
-                local.DashCooldown,
-                local.SpawnImmunityTicks,
-                localPresentation);
-            players.Add(new PresentedPlayer(localId, viewState));
-            if (local.Rope != RopeMode.NONE)
+            PlayerState corrected = local with
             {
-                ropes.Add(new RopeSegment(
-                    BodyCenter(local.Position) + localCorrection,
-                    new Vector2(local.RopePoint.X, local.RopePoint.Y)));
-            }
+                Position = local.Position + localCorrection,
+                Aim = localAim,
+            };
+            AddPlayer(new RenderPlayer(corrected, localPresentation), players, ropes);
         }
 
         ImmutableArray<PresentedMortar>.Builder mortars =
@@ -77,7 +57,7 @@ public sealed class LiveMatchFrameBuilder
                 continue;
             mortars.Add(new PresentedMortar(
                 PresentedMortarKey.Authoritative(mortar.Id),
-                new Vector2(mortar.Position.X, mortar.Position.Y),
+                mortar.Position.ToVector2(),
                 mortar.Velocity));
         }
 
@@ -85,7 +65,7 @@ public sealed class LiveMatchFrameBuilder
         {
             mortars.Add(new PresentedMortar(
                 PresentedMortarKey.Predicted(spawnSeq),
-                new Vector2(shell.Position.X, shell.Position.Y),
+                shell.Position.ToVector2(),
                 shell.Velocity));
         }
 
@@ -105,18 +85,15 @@ public sealed class LiveMatchFrameBuilder
         (!predictedSeqs.Contains(mortar.SpawnSeq) &&
          !completedSeqs.Contains(mortar.SpawnSeq));
 
-    private static PlayerViewState ViewState(in RenderPlayer player) => new(
-        new Vector2(player.Position.X, player.Position.Y),
-        player.Aim,
-        player.Ammo,
-        player.ReloadTicks,
-        player.Health,
-        player.RespawnTicks,
-        player.ParryTicks,
-        player.DashCooldown,
-        player.SpawnImmunityTicks,
-        player.Presentation);
-
-    private static Vector2 BodyCenter(Vec2 feet) =>
-        new(feet.X, feet.Y - SimConfig.PLAYER_HALF_HEIGHT);
+    private static void AddPlayer(
+        RenderPlayer player,
+        ImmutableArray<RenderPlayer>.Builder players,
+        ImmutableArray<RopeSegment>.Builder ropes)
+    {
+        players.Add(player);
+        PlayerState simulation = player.Simulation;
+        if (simulation.Rope == RopeMode.NONE)
+            return;
+        ropes.Add(new RopeSegment(simulation.BodyCenter.ToVector2(), simulation.RopePoint.ToVector2()));
+    }
 }

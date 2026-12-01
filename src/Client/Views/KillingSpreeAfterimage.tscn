@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/Client/Views/SpriteMirror.cs" id="1_mirror"]
+[ext_resource type="Shader" uid="uid://d1m5x4n2p8q7r" path="res://src/Client/Views/killing_spree_afterimage.gdshader" id="2_afterimage"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_afterimage"]
+shader = ExtResource("2_afterimage")
+
+[node name="KillingSpreeAfterimage" type="Node2D" unique_id=1311470085]
+top_level = true
+z_index = -1
+script = ExtResource("1_mirror")
+_material = SubResource("ShaderMaterial_afterimage")

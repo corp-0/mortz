@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b86jqbl2lr84v"]
 
 [ext_resource type="Script" uid="uid://c8gie3xcpplkw" path="res://src/Client/Menus/CustomizationScreen.cs" id="1_vv0nd"]
-[ext_resource type="PackedScene" path="res://src/Client/Views/PlayerBody.tscn" id="2_body"]
+[ext_resource type="PackedScene" uid="uid://d3y5osm0eu4jb" path="res://src/Client/Views/PlayerRig.tscn" id="2_body"]
 [ext_resource type="FontFile" uid="uid://d0beohx8ly6m8" path="res://Assets/Fonts/Barlow_Condensed/BarlowCondensed-Black.ttf" id="3_mmid4"]
 
 [node name="Customization" type="Control" unique_id=1644661506 node_paths=PackedStringArray("_playerNameEdit", "_preview", "_helmetPosition", "_bodyPosition", "_armorColorPosition", "_status")]
@@ -13,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_vv0nd")
 _playerNameEdit = NodePath("Center/Panel/Margin/Column/PlayerNameEdit")
-_preview = NodePath("Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers/PlayerBody")
+_preview = NodePath("Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers/PlayerRig")
 _helmetPosition = NodePath("Center/Panel/Margin/Column/HelmetPosition")
 _bodyPosition = NodePath("Center/Panel/Margin/Column/BodyPosition")
 _armorColorPosition = NodePath("Center/Panel/Margin/Column/ArmorColorPosition")
@@ -122,9 +122,10 @@ custom_minimum_size = Vector2(160, 160)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="PlayerBody" parent="Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers" instance=ExtResource("2_body")]
+[node name="PlayerRig" parent="Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers" instance=ExtResource("2_body")]
 position = Vector2(80, 80)
 scale = Vector2(5, 5)
+_showLauncher = false
 
 [node name="NextButtons" type="VBoxContainer" parent="Center/Panel/Margin/Column/AppearancePicker" unique_id=1861835591]
 layout_mode = 2

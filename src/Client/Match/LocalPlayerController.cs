@@ -20,8 +20,6 @@ public partial class LocalPlayerController : Node2D
 
     /// <summary>Debug/E2E hook: rewrites the sampled buttons before they enter prediction.</summary>
     public Func<int, InputButtons, InputButtons>? ButtonFilter { get; set; }
-    /// <summary>Debug/E2E hook: pins the aim regardless of the mouse.</summary>
-    public byte? AimOverride { get; set; }
     /// <summary>Debug/E2E hook: recomputes the aim each tick (e.g. seek an enemy).</summary>
     public Func<byte>? AimProvider { get; set; }
 
@@ -38,7 +36,6 @@ public partial class LocalPlayerController : Node2D
     public PlayerState State => Predictor.State;
     public int NextSeq => Predictor.NextSeq;
     public byte Aim => _aim;
-    public Vector2 CorrectionOffset => new(_runtime.CorrectionOffset.X, _runtime.CorrectionOffset.Y);
     public IReadOnlyList<(int SpawnSeq, MortarState Shell)> Shells => Predictor.Shells;
     public bool Frozen => !_runtime.CanAdvance;
 
@@ -76,15 +73,13 @@ public partial class LocalPlayerController : Node2D
 
         if (Predictor.Initialized && _participation.Activity == MatchActivity.ACTIVE)
         {
-            Vector2 toMouse = GetGlobalMousePosition() - BodyCenter();
+            Vector2 toMouse = GetGlobalMousePosition() - State.BodyCenter.ToVector2();
             if (toMouse.LengthSquared() > 1)
                 _aim = PlayerInput.AimFromVector(new Vec2(toMouse.X, toMouse.Y));
         }
 
         if (ButtonFilter != null)
             buttons = ButtonFilter(Predictor.NextSeq, buttons);
-        if (AimOverride is byte aim)
-            _aim = aim;
         if (AimProvider != null)
             _aim = AimProvider();
 
@@ -95,7 +90,4 @@ public partial class LocalPlayerController : Node2D
 
     private void OnParticipationChanged(MatchParticipation participation) =>
         _participation = participation;
-
-    private Vector2 BodyCenter() =>
-        new(State.Position.X, State.Position.Y - SimConfig.PLAYER_HALF_HEIGHT);
 }

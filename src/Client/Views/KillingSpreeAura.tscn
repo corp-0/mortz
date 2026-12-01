@@ -1,8 +1,10 @@
 [gd_scene format=3 uid="uid://dwprxh00be3bd"]
 
 [ext_resource type="Script" uid="uid://ct4sbtbgyshib" path="res://src/Client/Views/KillingSpreeAura.cs" id="1_spree"]
-[ext_resource type="Shader" uid="uid://d1m5x4n2p8q7r" path="res://src/Client/Views/killing_spree_afterimage.gdshader" id="2_afterimage"]
+[ext_resource type="PackedScene" path="res://src/Client/Views/KillingSpreeAfterimage.tscn" id="2_afterimage"]
 [ext_resource type="Shader" uid="uid://c3g7wan4k2w6p" path="res://src/Client/Views/killing_spree_glint.gdshader" id="3_glint"]
+[ext_resource type="Script" path="res://src/Client/Views/SpriteMirror.cs" id="4_mirror"]
+[ext_resource type="Script" path="res://src/Client/Views/KillingSpreeTier.cs" id="5_tier"]
 
 [sub_resource type="Gradient" id="Gradient_glint"]
 offsets = PackedFloat32Array(0, 0.28, 0.5, 0.72, 1)
@@ -12,44 +14,72 @@ colors = PackedColorArray(0.1, 0.65, 1, 0, 0.1, 0.65, 1, 0.75, 1, 1, 1, 1, 0.85,
 gradient = SubResource("Gradient_glint")
 width = 32
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_body_glint"]
-resource_local_to_scene = true
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glint"]
 shader = ExtResource("3_glint")
 shader_parameter/glint_gradient = SubResource("GradientTexture_glint")
-shader_parameter/frame_grid = Vector2(5, 5)
 shader_parameter/sweep_duration = 0.32
 shader_parameter/pause_duration = 0.75
 shader_parameter/shine_size = 0.14
 shader_parameter/shine_angle = 45.0
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_launcher_glint"]
-resource_local_to_scene = true
-shader = ExtResource("3_glint")
-shader_parameter/glint_gradient = SubResource("GradientTexture_glint")
-shader_parameter/frame_grid = Vector2(1, 1)
-shader_parameter/sweep_duration = 0.32
-shader_parameter/pause_duration = 0.75
-shader_parameter/shine_size = 0.14
-shader_parameter/shine_angle = 45.0
+[sub_resource type="Resource" id="Resource_tier1"]
+script = ExtResource("5_tier")
+MaxAfterimages = 2
+TrailInterval = 0.1
+TrailLifetime = 0.18
+TrailOpacity = 0.46
+GlintDuration = 0.38
+GlintPause = 0.95
+GlintSize = 0.1
 
-[node name="KillingSpreeAura" type="Node2D" unique_id=1486891993 node_paths=PackedStringArray("_bodyGlint", "_helmetGlint", "_aimPivot", "_launcherGlint")]
+[sub_resource type="Resource" id="Resource_tier2"]
+script = ExtResource("5_tier")
+MaxAfterimages = 3
+TrailInterval = 0.085
+TrailLifetime = 0.22
+TrailOpacity = 0.56
+GlintDuration = 0.35
+GlintPause = 0.85
+GlintSize = 0.12
+
+[sub_resource type="Resource" id="Resource_tier3"]
+script = ExtResource("5_tier")
+MaxAfterimages = 3
+TrailInterval = 0.07
+TrailLifetime = 0.25
+TrailOpacity = 0.68
+GlintDuration = 0.32
+GlintPause = 0.75
+GlintSize = 0.14
+
+[sub_resource type="Resource" id="Resource_tier4"]
+script = ExtResource("5_tier")
+MaxAfterimages = 4
+TrailInterval = 0.055
+TrailLifetime = 0.3
+TrailOpacity = 0.76
+GlintDuration = 0.29
+GlintPause = 0.6
+GlintSize = 0.16
+
+[sub_resource type="Resource" id="Resource_tier5"]
+script = ExtResource("5_tier")
+MaxAfterimages = 5
+TrailInterval = 0.04
+TrailLifetime = 0.36
+TrailOpacity = 0.84
+GlintDuration = 0.26
+GlintPause = 0.45
+GlintSize = 0.18
+
+[node name="KillingSpreeAura" type="Node2D" unique_id=1486891993 node_paths=PackedStringArray("_glint")]
 visible = false
 script = ExtResource("1_spree")
-_afterimageShader = ExtResource("2_afterimage")
-_bodyGlint = NodePath("BodyGlint")
-_helmetGlint = NodePath("HelmetGlint")
-_aimPivot = NodePath("AimPivot")
-_launcherGlint = NodePath("AimPivot/LauncherGlint")
+_tiers = Array[ExtResource("5_tier")]([SubResource("Resource_tier1"), SubResource("Resource_tier2"), SubResource("Resource_tier3"), SubResource("Resource_tier4"), SubResource("Resource_tier5")])
+_glint = NodePath("Glint")
+_afterimageScene = ExtResource("2_afterimage")
 metadata/_custom_type_script = "uid://ct4sbtbgyshib"
 
-[node name="BodyGlint" type="Sprite2D" parent="." unique_id=1270015344]
-material = SubResource("ShaderMaterial_body_glint")
-
-[node name="HelmetGlint" type="Sprite2D" parent="." unique_id=1270015345]
-z_index = 1
-material = SubResource("ShaderMaterial_body_glint")
-
-[node name="AimPivot" type="Node2D" parent="." unique_id=744102210]
-
-[node name="LauncherGlint" type="Sprite2D" parent="AimPivot" unique_id=1072362373]
-material = SubResource("ShaderMaterial_launcher_glint")
+[node name="Glint" type="Node2D" parent="." unique_id=1270015344]
+script = ExtResource("4_mirror")
+_material = SubResource("ShaderMaterial_glint")

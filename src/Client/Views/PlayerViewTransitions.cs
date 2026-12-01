@@ -1,3 +1,5 @@
+using Mortz.Core.Sim;
+
 namespace Mortz.Client.Views;
 
 /// <summary>Edge detection for one-shot presentation effects. Keeping this
@@ -8,8 +10,8 @@ public static class PlayerViewTransitions
     private const int LOCAL_DASH_CORRECTION_SLACK = 5;
 
     public static PlayerViewTransition Between(
-        in PlayerViewState previous,
-        in PlayerViewState next,
+        in PlayerState previous,
+        in PlayerState next,
         bool isLocal)
     {
         PlayerViewTransition transitions = PlayerViewTransition.NONE;

@@ -2,12 +2,11 @@
 
 [ext_resource type="Script" uid="uid://cs7yptiohif74" path="res://src/Client/Views/BleedingEffect.cs" id="1_bleeding"]
 [ext_resource type="Shader" uid="uid://ceiieukjbldv2" path="res://src/Client/Views/bleeding_wounds.gdshader" id="2_wounds"]
+[ext_resource type="Script" path="res://src/Client/Views/SpriteMirror.cs" id="3_mirror"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_wounds"]
-resource_local_to_scene = true
 shader = ExtResource("2_wounds")
 shader_parameter/wound_color = Color(0.72, 0.015, 0.02, 0.9)
-shader_parameter/frame_grid = Vector2(5, 5)
 shader_parameter/coverage = 0.499999988824
 shader_parameter/seed = 0.0
 
@@ -26,11 +25,12 @@ _wounds = NodePath("Wounds")
 _blood = NodePath("Blood")
 metadata/_custom_type_script = "uid://cs7yptiohif74"
 
-[node name="Wounds" type="Sprite2D" parent="." unique_id=1088682020]
-material = SubResource("ShaderMaterial_wounds")
+[node name="Wounds" type="Node2D" parent="." unique_id=1088682020]
+script = ExtResource("3_mirror")
+_material = SubResource("ShaderMaterial_wounds")
+_layers = 0
 
 [node name="Blood" type="CPUParticles2D" parent="." unique_id=1697861037]
-z_index = 1
 position = Vector2(0, 6)
 emitting = false
 amount = 10

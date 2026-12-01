@@ -1,14 +1,11 @@
 using Mortz.Client.Hooks;
 using Mortz.Client.Players;
 using Mortz.Core.Features;
-using Mortz.Core.Match.Configuration;
 using Mortz.Core.Match.Teams;
-using Mortz.Core.Sim;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Chat;
 using Mortz.Protocol.Net.Lobby;
 using Mortz.Protocol.Net.Roster;
-using Mortz.Protocol.Replication;
 using Mortz.Runtime.Tests.Net;
 using Xunit;
 
@@ -172,30 +169,6 @@ public class ClientPlayersTests : RuntimeServiceTest
     }
 
     [Fact]
-    public void MatchSnapshotUpdatesCanonicalPresentationWithoutRegressingOnLatePackets()
-    {
-        ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
-        players.OpenMatch(new MatchConfig());
-
-        players.ApplySnapshot(Snapshot(12, 7));
-        players.ApplySnapshot(Snapshot(10, 5));
-
-        Assert.Equal(7, players.Find(1)!.Match!.LatestPresentation.KillingSpreeMagnitude);
-    }
-
-    [Fact]
-    public void OpeningTheNextMatchReplacesCanonicalMatchState()
-    {
-        ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
-        players.OpenMatch(new MatchConfig());
-        players.ApplySnapshot(Snapshot(12, 7));
-
-        players.OpenMatch(new MatchConfig());
-
-        Assert.Equal(default, players.Find(1)!.Match!.LatestPresentation);
-    }
-
-    [Fact]
     public void TypingBroadcastUpdatesThePlayersConnectionState()
     {
         ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
@@ -234,26 +207,4 @@ public class ClientPlayersTests : RuntimeServiceTest
         Assert.Null(players.Find(2));
         Assert.Single(players);
     }
-
-    [Fact]
-    public void LeavingAndRejoiningCreatesFreshCanonicalMatchState()
-    {
-        ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
-        players.OpenMatch(new MatchConfig());
-        new RosterMsg([Entry(1, "Alice")]).Broadcast(Router);
-        players.ApplySnapshot(Snapshot(12, 7));
-
-        new RosterMsg([Entry(2, "Bob")]).Broadcast(Router);
-        new RosterMsg([Entry(1, "Alice")]).Broadcast(Router);
-
-        Assert.Equal(default, players.Find(1)!.Match!.LatestPresentation);
-    }
-
-    private static MatchSnapshot Snapshot(int tick, byte magnitude) => new(
-        tick,
-        [
-            new ReplicatedPlayer(
-                new PlayerState { PeerId = 1 },
-                new PlayerPresentationState { KillingSpreeMagnitude = magnitude }),
-        ]);
 }

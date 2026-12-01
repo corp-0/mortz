@@ -93,14 +93,8 @@ public sealed class MatchRuntime
 
     public PlayerPresentationState PresentationOf(in PlayerState simulation)
     {
-        int peerId = simulation.PeerId;
-        Player member = _seated[peerId];
-        PlayerStats stats = World.Stats[peerId];
-
-        byte spreeMagnitude = _gameEvents.KillingSpreeMagnitude(member);
-        bool isBleeding = simulation.IsAtCriticalHealth(stats.MaxHealth);
-
-        return new PlayerPresentationState(spreeMagnitude, isBleeding);
+        Player member = _seated[simulation.PeerId];
+        return new PlayerPresentationState(_gameEvents.KillingSpreeMagnitude(member));
     }
 
     public void Remove(Player player)

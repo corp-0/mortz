@@ -26,6 +26,7 @@ public class ClientMatchRuntime : IDisposable, IClientTick, IClientFrame, IObser
     private readonly Action<byte[]> _sendInputs;
     private bool _closed;
     private readonly ObjectiveWire _objectiveWire;
+    private PlayerState _previousLocal;
 
     public Func<PlayerInput>? SampleInput { get; set; }
     public ClientMatchState State { get; }
@@ -115,7 +116,7 @@ public class ClientMatchRuntime : IDisposable, IClientTick, IClientFrame, IObser
 
     private void ApplySnapshot(MatchSnapshot snapshot, int ack)
     {
-        _players.ApplySnapshot(snapshot);
+        _players.AddPlayersFrom(snapshot);
         Interpolator.Add(snapshot);
         State.TryApplyObjective(snapshot.Generation, snapshot.Tick, snapshot.Objective);
         Snapshot simulation = snapshot.SimulationSnapshot;
@@ -124,7 +125,16 @@ public class ClientMatchRuntime : IDisposable, IClientTick, IClientFrame, IObser
             if (player.PeerId != _localPeerId)
                 continue;
             Vec2 correction = Predictor.Reconcile(player, ack, snapshot.Tick);
-            CorrectionOffset = correction.Length() > 150f ? Vec2.Zero : CorrectionOffset + correction;
+            if (correction.Length() > 150f)
+            {
+                CorrectionOffset = Vec2.Zero;
+                _previousLocal = Predictor.State;
+            }
+            else
+            {
+                CorrectionOffset += correction;
+                _previousLocal.Position -= correction;
+            }
             Reconciled?.Invoke(ack, correction);
             break;
         }
@@ -135,6 +145,7 @@ public class ClientMatchRuntime : IDisposable, IClientTick, IClientFrame, IObser
 
     public void Tick(PlayerInput input)
     {
+        _previousLocal = Predictor.State;
         if (!CanAdvance)
             return;
         Mortars.Tick();
@@ -152,6 +163,14 @@ public class ClientMatchRuntime : IDisposable, IClientTick, IClientFrame, IObser
         {
             Terrain.Predict(sequence, position);
         }
+    }
+
+    public PlayerState SampleLocal(float tickFraction)
+    {
+        PlayerState current = Predictor.State;
+        if (_previousLocal.PeerId != current.PeerId || _previousLocal.IsAlive != current.IsAlive)
+            return current;
+        return current with { Position = Vec2.Lerp(_previousLocal.Position, current.Position, tickFraction) };
     }
 
     public void Frame(float delta)

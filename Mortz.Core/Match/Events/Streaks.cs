@@ -9,7 +9,14 @@ public static class Streaks
 
     public static int AnnouncementOrdinal(int streak)
     {
-        if (streak < ANNOUNCEMENT_ENTRY || streak % 2 == 0)
+        if (streak % 2 == 0)
+            return -1;
+        return GetTier(streak);
+    }
+
+    public static int GetTier(int streak)
+    {
+        if (streak < ANNOUNCEMENT_ENTRY)
             return -1;
         return (streak - ANNOUNCEMENT_ENTRY) / 2;
     }

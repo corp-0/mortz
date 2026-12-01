@@ -108,14 +108,11 @@ public class ClientPlayers(FeatureScope scope) : IDisposable,
         _players.Clear();
     }
 
-    /// <summary>Makes the snapshot's player presentation values available through
-    /// <see cref="ClientPlayer.Match"/>.</summary>
-    public void ApplySnapshot(MatchSnapshot snapshot)
+    public void AddPlayersFrom(MatchSnapshot snapshot)
     {
         foreach (ReplicatedPlayer replicated in snapshot.Players)
         {
-            ClientPlayer player = GetOrCreate(replicated.Simulation.PeerId);
-            player.Match?.ApplyPresentation(snapshot.Tick, replicated.Presentation);
+            GetOrCreate(replicated.Simulation.PeerId);
         }
     }
 

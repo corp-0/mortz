@@ -1,11 +1,14 @@
 using Godot;
+using Mortz.Client.Audio;
+using Mortz.Client.Replication;
+using Mortz.Core.Sim;
 
 namespace Mortz.Client.Views;
 
 [GlobalClass]
 public partial class BleedingEffect : PlayerVfx
 {
-    [Export] private Sprite2D _wounds = null!;
+    [Export] private SpriteMirror _wounds = null!;
     [Export] private CpuParticles2D _blood = null!;
 
     [Export(PropertyHint.Range, "0.1,5.0,0.1")]
@@ -16,23 +19,29 @@ public partial class BleedingEffect : PlayerVfx
 
     private readonly RandomNumberGenerator _random = new();
     private bool _active;
+    private byte _maxHealth;
     private float _untilBurst;
-
-    public bool Active => _active;
 
     public override void _Ready()
     {
-        _random.Randomize();
-        ((ShaderMaterial)_wounds.Material).SetShaderParameter(
-            "seed", _random.RandfRange(0f, 1000f));
         Visible = false;
         SetProcess(false);
     }
 
-    public override void Apply(in PlayerViewState state, in PlayerVisualPose pose)
+    public override void Attach(PlayerRig rig, ISfx sfx)
     {
-        pose.ApplyBody(_wounds);
-        SetActive(state.Presentation.IsBleeding);
+        _random.Randomize();
+        _wounds.Attach(rig);
+        _wounds.SetShaderParameter("seed", _random.RandfRange(0f, 1000f));
+    }
+
+    public override void Configure(PlayerStats stats) => _maxHealth = stats.MaxHealth;
+
+    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    {
+        SetActive(player.Simulation.IsAtCriticalHealth(_maxHealth));
+        if (_active)
+            _wounds.Follow();
     }
 
     public override void _Process(double delta)

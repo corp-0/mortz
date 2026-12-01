@@ -1,3 +1,5 @@
+using Mortz.Client.Replication;
+
 namespace Mortz.Client.Views;
 
 public enum MatchRenderMode
@@ -15,9 +17,9 @@ public sealed class MatchSceneRenderer(
     public void Apply(PresentedMatchFrame frame, MatchRenderMode mode)
     {
         players.BeginFrame();
-        foreach (PresentedPlayer player in frame.Players)
+        foreach (RenderPlayer player in frame.Players)
         {
-            players.Place(player.PeerId, player.State, mode);
+            players.Place(player, mode);
         }
 
         players.Prune();

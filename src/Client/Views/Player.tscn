@@ -1,13 +1,18 @@
 [gd_scene format=3 uid="uid://4ksxyg8c7l8k"]
 
-[ext_resource type="PackedScene" path="res://src/Client/Views/PlayerBody.tscn" id="1_body"]
-[ext_resource type="Texture2D" uid="uid://dwe3tj73fx26j" path="res://Assets/BaseCannon.png" id="2_2h1fo"]
+[ext_resource type="PackedScene" uid="uid://d3y5osm0eu4jb" path="res://src/Client/Views/PlayerRig.tscn" id="1_rig"]
 [ext_resource type="Script" uid="uid://b7lehci78rb18" path="res://src/Client/Views/PlayerView.cs" id="3_pview"]
 [ext_resource type="Script" uid="uid://b6jvo56n8bmbd" path="res://src/Client/Views/PlayerReloadIndicator.cs" id="4_reload"]
 [ext_resource type="Texture2D" uid="uid://dtss4v1mjjkm6" path="res://Assets/ImanorBalloon.png" id="5_rvoui"]
 [ext_resource type="PackedScene" uid="uid://dwprxh00be3bd" path="res://src/Client/Views/KillingSpreeAura.tscn" id="6_4r3ks"]
 [ext_resource type="Script" uid="uid://xrq6ax5lwx5t" path="res://src/Client/Views/PlayerVfxPipeline.cs" id="7_pipeline"]
 [ext_resource type="PackedScene" uid="uid://ljo56284cej7" path="res://src/Client/Views/BleedingEffect.tscn" id="8_bleeding"]
+[ext_resource type="Script" uid="uid://c5cotbowsclbe" path="res://src/Client/Views/SimBox.cs" id="9_simbox"]
+[ext_resource type="Script" uid="uid://ccdkpamctq72b" path="res://src/Client/Views/DashDust.cs" id="10_dash"]
+[ext_resource type="Script" uid="uid://b81sihivc4pfu" path="res://src/Client/Views/HitFlash.cs" id="11_flash"]
+[ext_resource type="Script" uid="uid://dwgg7gkb3lfg4" path="res://src/Client/Views/ParryShield.cs" id="12_shield"]
+[ext_resource type="Script" uid="uid://c7ka0cco36hsc" path="res://src/Client/Views/ParrySound.cs" id="13_parry"]
+[ext_resource type="Script" uid="uid://bo0ggfrg4cxb7" path="res://src/Client/Views/ReloadSound.cs" id="14_reload"]
 
 [sub_resource type="Curve" id="Curve_dash"]
 _data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
@@ -73,30 +78,25 @@ animations = [{
 "speed": 5.0
 }]
 
-[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_body", "_aimPivot", "_launcher", "_reloadBar", "_nameplate", "_dashDust", "_typingAnimation", "_vfx")]
+[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_rig", "_reloadBar", "_nameplate", "_typingAnimation", "_simBox", "_vfx")]
 script = ExtResource("3_pview")
-_body = NodePath("PlayerBody")
-_aimPivot = NodePath("AimPivot")
-_launcher = NodePath("AimPivot/Launcher")
+_rig = NodePath("Rig")
 _reloadBar = NodePath("ReloadingTime")
 _nameplate = NodePath("Nameplate")
-_dashDust = NodePath("DashDust")
 _typingAnimation = NodePath("AnimatedSprite2D")
+_simBox = NodePath("SimBox")
 _vfx = NodePath("Vfx")
 
-[node name="PlayerBody" parent="." unique_id=1845331941 instance=ExtResource("1_body")]
+[node name="Rig" parent="." unique_id=1845331941 instance=ExtResource("1_rig")]
 
-[node name="ReloadingTime" type="ProgressBar" parent="." unique_id=1801305937]
-visible = false
-offset_left = -16.0
-offset_top = -16.0
-offset_right = 11.0
-offset_bottom = 11.0
-max_value = 5.0
-show_percentage = false
-script = ExtResource("4_reload")
+[node name="Vfx" type="Node2D" parent="." unique_id=169218237]
+script = ExtResource("7_pipeline")
 
-[node name="DashDust" type="CPUParticles2D" parent="." unique_id=771294055]
+[node name="DashDust" type="Node2D" parent="Vfx" unique_id=771294055 node_paths=PackedStringArray("_particles")]
+script = ExtResource("10_dash")
+_particles = NodePath("Particles")
+
+[node name="Particles" type="CPUParticles2D" parent="Vfx/DashDust" unique_id=771294056]
 emitting = false
 amount = 16
 lifetime = 0.35
@@ -113,15 +113,34 @@ scale_amount_max = 4.0
 scale_amount_curve = SubResource("Curve_dash")
 color_ramp = SubResource("Gradient_dash")
 
-[node name="AimPivot" type="Node2D" parent="." unique_id=1795265278]
+[node name="HitFlash" type="Node2D" parent="Vfx" unique_id=1288391027]
+script = ExtResource("11_flash")
 
-[node name="Launcher" type="Sprite2D" parent="AimPivot" unique_id=1062109070]
-position = Vector2(20, 0)
-scale = Vector2(0.3115385, 0.29761904)
-texture = ExtResource("2_2h1fo")
+[node name="ParryShield" type="Node2D" parent="Vfx" unique_id=1288391028]
+visible = false
+script = ExtResource("12_shield")
 
-[node name="Muzzle" type="Marker2D" parent="AimPivot" unique_id=334312682]
-position = Vector2(40, 0)
+[node name="ParrySound" type="Node2D" parent="Vfx" unique_id=1288391029]
+script = ExtResource("13_parry")
+
+[node name="ReloadSound" type="Node2D" parent="Vfx" unique_id=1288391030]
+script = ExtResource("14_reload")
+
+[node name="BleedingEffect" parent="Vfx" unique_id=1498957944 instance=ExtResource("8_bleeding")]
+_minimumBurstInterval = 0.30000000000000004
+_maximumBurstInterval = 0.7999999999999999
+
+[node name="KillingSpreeEffect" parent="Vfx" unique_id=912068056 instance=ExtResource("6_4r3ks")]
+
+[node name="ReloadingTime" type="ProgressBar" parent="." unique_id=1801305937]
+visible = false
+offset_left = -16.0
+offset_top = -16.0
+offset_right = 11.0
+offset_bottom = 11.0
+max_value = 5.0
+show_percentage = false
+script = ExtResource("4_reload")
 
 [node name="Nameplate" type="Label" parent="." unique_id=252378163]
 anchors_preset = 10
@@ -141,11 +160,6 @@ position = Vector2(0, -38)
 sprite_frames = SubResource("SpriteFrames_vawe1")
 frame_progress = 0.44544294
 
-[node name="Vfx" type="Node2D" parent="." unique_id=169218237]
-script = ExtResource("7_pipeline")
-
-[node name="BleedingEffect" parent="Vfx" unique_id=1498957944 instance=ExtResource("8_bleeding")]
-_minimumBurstInterval = 0.30000000000000004
-_maximumBurstInterval = 0.7999999999999999
-
-[node name="KillingSpreeEffect" parent="Vfx" unique_id=912068056 instance=ExtResource("6_4r3ks")]
+[node name="SimBox" type="Node2D" parent="." unique_id=1902377415]
+visible = false
+script = ExtResource("9_simbox")

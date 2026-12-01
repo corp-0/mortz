@@ -1,9 +1,11 @@
 using Godot;
 using Mortz.Client.Audio;
+using Mortz.Client.Players;
+using Mortz.Client.Replication;
 using Mortz.Client.Ui;
 using Mortz.Core.Match.Teams;
 using Mortz.Core.Sim;
-using Mortz.Protocol.Net.Roster;
+using Mortz.Extensions;
 
 namespace Mortz.Client.Views;
 
@@ -15,43 +17,27 @@ namespace Mortz.Client.Views;
 /// </summary>
 public partial class PlayerView : Node2D
 {
-    /// <summary>Outline every player's sim collision box (F3 toggles it in GameView).</summary>
-    public static bool DrawSimBoxes;
-
-    private const float HIT_FLASH_TIME = 0.2f; // s
     private const int IMMUNITY_TOGGLES_PER_SECOND = 10;
     private const byte IMMUNITY_FLICKER_TICKS = SimConfig.TICK_RATE / IMMUNITY_TOGGLES_PER_SECOND;
 
-    [Export] private PlayerBody _body = null!;
-    [Export] private Node2D _aimPivot = null!;
-    [Export] private Sprite2D _launcher = null!;
+    [Export] private PlayerRig _rig = null!;
     [Export] private PlayerReloadIndicator _reloadBar = null!;
     [Export] private Label _nameplate = null!;
-    [Export] private CpuParticles2D _dashDust = null!;
     [Export] private AnimatedSprite2D _typingAnimation = null!;
+    [Export] private SimBox _simBox = null!;
     [Export] private PlayerVfxPipeline _vfx = null!;
 
-    private static readonly Color _shieldColor = new(0.4f, 0.9f, 1f, 0.8f);
-
-    public PlayerStats StatsForTest { get; private set; } = null!;
-
-    private ISfx _sfx = null!;
-    private bool _boxVisible;
-    private bool _shieldVisible;
     private bool _isLocal;
-    private float _hitFlash;
-    private PlayerViewState? _previous;
-    private SfxHandle _reloadSound;
+    private RenderPlayer? _previous;
 
-    public void SetSfx(ISfx sfx) => _sfx = sfx;
+    public void Attach(ISfx sfx) => _vfx.Attach(_rig, sfx);
 
     /// <summary>Called before the first Apply (PlayerViewManager does) and again
     /// whenever this player's replicated stats change.</summary>
     public void Configure(PlayerStats stats)
     {
-        StatsForTest = stats;
         _reloadBar.Configure(stats);
-        QueueRedraw(); // the shield can be up while its radius changes
+        _vfx.Configure(stats);
     }
 
     /// <summary>Only remote players wear a nameplate; you know who you are.</summary>
@@ -61,9 +47,14 @@ public partial class PlayerView : Node2D
         _nameplate.Visible = !isLocal;
     }
 
-    public void SetPlayerName(string name) => _nameplate.Text = name;
-
-    public void SetAppearance(PlayerAppearance appearance) => _body.Wear(appearance);
+    /// <summary>Nameplates wear the team color; body tint stays free for the
+    /// hit flash. No team means the neutral color, as when teams turn off.</summary>
+    public void ShowIdentity(ClientPlayer player)
+    {
+        _nameplate.Text = player.Name;
+        _nameplate.Modulate = player.Team is Team team ? TeamColors.For(team) : Colors.White;
+        _rig.Wear(player.Appearance);
+    }
 
     // Everyone sees the chat balloon, including the typist.
     public void SetTyping(bool typing)
@@ -77,103 +68,26 @@ public partial class PlayerView : Node2D
             _typingAnimation.Stop();
     }
 
-    /// <summary>Nameplates wear the team color; body tint stays free for the
-    /// hit flash. No team means the neutral color, as when teams turn off.</summary>
-    public void SetTeam(Team? team) =>
-        _nameplate.Modulate = team is Team assigned ? TeamColors.For(assigned) : Colors.White;
+    public void SetSimBoxVisible(bool visible) => _simBox.Visible = visible;
 
-    public override void _ExitTree() => _reloadSound.Stop();
-
-    public void Apply(in PlayerViewState next, bool playTransitions = true)
+    public void Apply(in RenderPlayer next, bool playTransitions = true)
     {
-        if (playTransitions && _previous is PlayerViewState previous)
-            PlayTransitions(PlayerViewTransitions.Between(previous, next, _isLocal));
+        PlayerState player = next.Simulation;
+        PlayerViewTransition transitions = PlayerViewTransition.NONE;
+        if (playTransitions && _previous is RenderPlayer previous)
+            transitions = PlayerViewTransitions.Between(previous.Simulation, player, _isLocal);
 
-        if ((next.ParryTicks > 0) != _shieldVisible)
-        {
-            _shieldVisible = next.ParryTicks > 0;
-            QueueRedraw();
-        }
         // Dead = gibbed: no body to show. Position keeps tracking so the local
         // player's camera lingers on the death spot until the respawn.
-        Visible = next.Health > 0;
-        bool spawnProtectedVisible = SpawnProtectedSpriteVisible(next.SpawnImmunityTicks);
-        _body.Visible = spawnProtectedVisible;
-        _aimPivot.Visible = spawnProtectedVisible;
-        _reloadBar.Apply(next.Ammo, next.ReloadTicks);
-        Vector2 nextPosition = new(next.Feet.X, next.Feet.Y - SimConfig.PLAYER_HALF_HEIGHT);
-        Vector2 displacement = _previous == null ? Vector2.Zero : nextPosition - Position;
-        Position = nextPosition;
-
-        Vec2 aimDir = PlayerInput.AimToDir(next.Aim);
-        _aimPivot.Rotation = MathF.Atan2(aimDir.Y, aimDir.X);
-        // Rotation alone leaves the launcher upside down past 90 degrees;
-        // flipping it across the barrel axis keeps the art upright while the
-        // barrel stays on the aim. The body just faces wherever you aim.
-        bool aimingLeft = aimDir.X < 0f;
-        _body.FaceLeft(aimingLeft);
-        _launcher.FlipV = aimingLeft;
-        PlayerVisualPose pose = new(
-            _body.GetHelmetPose(),
-            _body.GetBodyPose(),
-            _launcher.Texture,
-            _launcher.Position,
-            _launcher.Scale,
-            _aimPivot.Rotation,
-            _launcher.FlipV,
-            displacement,
-            Visible && spawnProtectedVisible);
-        _vfx.Apply(next, pose);
-
-        if (DrawSimBoxes != _boxVisible)
-            QueueRedraw();
+        Visible = player.IsAlive;
+        _rig.Visible = SpawnProtectedSpriteVisible(player.SpawnImmunityTicks);
+        _reloadBar.Apply(player.Ammo, player.ReloadTicks);
+        Position = player.BodyCenter.ToVector2();
+        _rig.Aim(player.Aim);
+        _vfx.Apply(next, transitions);
         _previous = next;
     }
 
-    public static bool SpawnProtectedSpriteVisible(byte immunityTicks) =>
+    private static bool SpawnProtectedSpriteVisible(byte immunityTicks) =>
         immunityTicks == 0 || (immunityTicks / IMMUNITY_FLICKER_TICKS & 1) == 0;
-
-    /// <summary>Everything that fires once on an edge rather than tracking a
-    /// value, so none of it can run before there is a frame to compare to.</summary>
-    private void PlayTransitions(PlayerViewTransition transitions)
-    {
-        if (transitions.HasFlag(PlayerViewTransition.PARRY_RAISED))
-            _sfx.PlayAttached(_sfx.Sounds.ParryRaise, this);
-        if (transitions.HasFlag(PlayerViewTransition.SHELL_RELOAD_STARTED))
-        {
-            _reloadSound.Stop();
-            _reloadSound = _sfx.PlayAttached(_sfx.Sounds.MortarReload, this);
-        }
-        else if (transitions.HasFlag(PlayerViewTransition.RELOAD_STOPPED))
-        {
-            _reloadSound.Stop();
-            _reloadSound = default;
-        }
-        if (transitions.HasFlag(PlayerViewTransition.DASHED))
-            _dashDust.Restart();
-        if (transitions.HasFlag(PlayerViewTransition.TOOK_DAMAGE))
-            _hitFlash = HIT_FLASH_TIME;
-    }
-
-    public override void _Process(double delta)
-    {
-        if (_hitFlash <= 0f)
-            return;
-        _hitFlash = MathF.Max(0f, _hitFlash - (float)delta);
-        _body.Modulate = Colors.White.Lerp(Colors.Red, _hitFlash / HIT_FLASH_TIME);
-    }
-
-    public override void _Draw()
-    {
-        // Placeholder parry bubble until real shield art exists.
-        if (_shieldVisible)
-            DrawArc(Vector2.Zero, StatsForTest.ParryRadius, 0, MathF.Tau, 48, _shieldColor, 2f, antialiased: true);
-        _boxVisible = DrawSimBoxes;
-        if (!DrawSimBoxes)
-            return;
-        DrawRect(new Rect2(
-                -SimConfig.PLAYER_HALF_WIDTH, -SimConfig.PLAYER_HALF_HEIGHT,
-                SimConfig.PLAYER_HALF_WIDTH * 2, SimConfig.PLAYER_HALF_HEIGHT * 2),
-            Colors.Lime, filled: false);
-    }
 }

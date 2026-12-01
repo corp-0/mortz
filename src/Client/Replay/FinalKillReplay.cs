@@ -164,7 +164,7 @@ public partial class FinalKillReplay : Node
                     player.PeerId == _finalKill.VictimId
                         ? player with
                         {
-                            State = player.State with { RespawnTicks = 1, Health = 0 },
+                            Simulation = player.Simulation with { Health = 0 },
                         }
                         : player).ToImmutableArray(),
             };
@@ -208,8 +208,7 @@ public partial class FinalKillReplay : Node
             }
 
             _replayCamera.GlobalPosition = localIndex >= 0
-                ? first.Players[localIndex].State.Feet -
-                  new Vector2(0, SimConfig.PLAYER_HALF_HEIGHT)
+                ? first.Players[localIndex].Simulation.BodyCenter.ToVector2()
                 : new Vector2(finalKill.ImpactX, finalKill.ImpactY);
             _replayCamera.GlobalRotation = 0;
             _replayCamera.Zoom = Vector2.One;

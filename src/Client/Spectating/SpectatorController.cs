@@ -80,7 +80,7 @@ public partial class SpectatorController : Node
         _targets.Clear();
         foreach (RenderPlayer player in players)
         {
-            if (player.PeerId != Network.LocalPeerId && player.Health > 0)
+            if (player.PeerId != Network.LocalPeerId && player.Simulation.IsAlive)
                 _targets.Add(player.PeerId);
         }
         _targets.Sort();
@@ -141,9 +141,7 @@ public partial class SpectatorController : Node
         {
             if (player.PeerId != selected)
                 continue;
-            _camera.GlobalPosition = new Vector2(
-                player.Position.X,
-                player.Position.Y - SimConfig.PLAYER_HALF_HEIGHT);
+            _camera.GlobalPosition = player.Simulation.BodyCenter.ToVector2();
             break;
         }
         _hud.ShowSpectating(Players.NameOf(selected), seconds, _targets.Count > 1);

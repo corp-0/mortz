@@ -56,6 +56,7 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
     private ClientMatchState _matchState = null!;
     private LiveMatchFrameBuilder _frameBuilder = null!;
     private MatchSceneRenderer _renderer = null!;
+    private bool _simBoxesVisible;
 
     public string MapId { get; private set; } = "";
 
@@ -74,7 +75,7 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
         MapId = map.MapId;
         _gameMap = _gameMapScene.Instantiate<GameMap>();
         _gameMap.Initialize(map, runtime.Terrain);
-        _gameMap.SetZonesVisible(PlayerView.DrawSimBoxes);
+        _gameMap.SetZonesVisible(_simBoxesVisible);
         AddChild(_gameMap);
         // Terrain draws under players, mortars and ropes. AddChild would leave it on top.
         MoveChild(_gameMap, 0);
@@ -115,8 +116,9 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
     {
         if (!@event.IsActionPressed("toggle_sim_boxes"))
             return;
-        PlayerView.DrawSimBoxes = !PlayerView.DrawSimBoxes;
-        _gameMap.SetZonesVisible(PlayerView.DrawSimBoxes);
+        _simBoxesVisible = !_simBoxesVisible;
+        _players.SetSimBoxesVisible(_simBoxesVisible);
+        _gameMap.SetZonesVisible(_simBoxesVisible);
     }
 
     public void OnExitTree() => Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -153,13 +155,15 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
             return;
 
         int localId = Network.LocalPeerId;
-        PlayerState? localState = _localPlayer.Initialized ? _localPlayer.State : null;
+        PlayerState? localState = null;
+        if (_localPlayer.Initialized)
+            localState = _runtime.SampleLocal((float)Engine.GetPhysicsInterpolationFraction());
         PresentedMatchFrame frame = _frameBuilder.Build(
             RenderTick,
             state,
             localId,
             localState,
-            _localPlayer.CorrectionOffset,
+            _runtime.CorrectionOffset,
             _localPlayer.Aim,
             _mortarClient.SampleRemoteMortars(),
             _localPlayer.Shells,
@@ -173,10 +177,7 @@ public partial class GameView : Node2D, IProvide<FeatureScope>, IProvide<GameMap
         if (localState is PlayerState local)
         {
             _hud.UpdateFrom(local);
-            localCameraPosition = new Vector2(
-                                      local.Position.X,
-                                      local.Position.Y - SimConfig.PLAYER_HALF_HEIGHT) +
-                                  _localPlayer.CorrectionOffset;
+            localCameraPosition = (local.BodyCenter + _runtime.CorrectionOffset).ToVector2();
         }
 
         _spectator.Present(state.Players, localCameraPosition, NewestSnapshotTick);

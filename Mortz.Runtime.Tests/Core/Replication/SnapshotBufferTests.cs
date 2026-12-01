@@ -28,7 +28,7 @@ public class SnapshotBufferTests
 
         InterpolatedState? mid = buf.Sample(11f);
         Assert.NotNull(mid);
-        Assert.Equal(150, mid.Players[0].Position.X, 3);
+        Assert.Equal(150, mid.Players[0].Simulation.Position.X, 3);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class SnapshotBufferTests
 
         Assert.Equal(12, buf.NewestTick);
         InterpolatedState? mid = buf.Sample(11f);
-        Assert.Equal(150, mid!.Players[0].Position.X, 3);
+        Assert.Equal(150, mid!.Players[0].Simulation.Position.X, 3);
     }
 
     [Fact]
@@ -51,8 +51,8 @@ public class SnapshotBufferTests
         buf.Add(Snap(10, 100));
         buf.Add(Snap(12, 200));
 
-        Assert.Equal(100, buf.Sample(5f)!.Players[0].Position.X, 3);
-        Assert.Equal(200, buf.Sample(50f)!.Players[0].Position.X, 3);
+        Assert.Equal(100, buf.Sample(5f)!.Players[0].Simulation.Position.X, 3);
+        Assert.Equal(200, buf.Sample(50f)!.Players[0].Simulation.Position.X, 3);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class SnapshotBufferTests
         SnapshotBuffer buf = new SnapshotBuffer();
         Assert.Null(buf.Sample(0f));
         buf.Add(Snap(10, 100));
-        Assert.Equal(100, buf.Sample(10f)!.Players[0].Position.X, 3);
+        Assert.Equal(100, buf.Sample(10f)!.Players[0].Simulation.Position.X, 3);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class SnapshotBufferTests
         ]));
 
         InterpolatedState mid = buf.Sample(11f)!;
-        Assert.Equal(500, mid.Players.First(p => p.PeerId == 2).Position.X, 3);
+        Assert.Equal(500, mid.Players.First(p => p.PeerId == 2).Simulation.Position.X, 3);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class SnapshotBufferTests
             [new PlayerState { PeerId = 1, SpawnImmunityTicks = 8 }]));
 
         InterpolatedState sample = buffer.Sample(11)!;
-        Assert.Equal(8, Assert.Single(sample.Players).SpawnImmunityTicks);
+        Assert.Equal(8, Assert.Single(sample.Players).Simulation.SpawnImmunityTicks);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class SnapshotBufferTests
 
         RenderPlayer sampled = Assert.Single(buffer.Sample(11)!.Players);
 
-        Assert.Equal(150, sampled.Position.X, 3);
+        Assert.Equal(150, sampled.Simulation.Position.X, 3);
         Assert.Equal(7, sampled.Presentation.KillingSpreeMagnitude);
         Assert.Equal(5, Assert.Single(buffer.Sample(9)!.Players)
             .Presentation.KillingSpreeMagnitude);

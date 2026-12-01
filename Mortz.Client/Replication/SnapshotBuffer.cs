@@ -76,28 +76,31 @@ public sealed class SnapshotBuffer
         float span = newer.Tick - older.Tick;
         float t = span > 0 ? Math.Clamp((renderTick - older.Tick) / span, 0f, 1f) : 1f;
 
-        List<RenderPlayer> result = new List<RenderPlayer>();
+        List<RenderPlayer> result = [];
         foreach (ReplicatedPlayer next in newer.Players)
         {
-            PlayerState np = next.Simulation;
-            Vec2 pos = np.Position;
+            PlayerState simulation = next.Simulation;
             foreach (ReplicatedPlayer previous in older.Players)
             {
-                PlayerState op = previous.Simulation;
-                if (op.PeerId == np.PeerId)
+                if (previous.Simulation.PeerId == simulation.PeerId)
                 {
-                    pos = Vec2.Lerp(op.Position, np.Position, t);
+                    simulation.Position = Vec2.Lerp(previous.Simulation.Position, simulation.Position, t);
+                    simulation.Aim = LerpAim(previous.Simulation.Aim, simulation.Aim, t);
                     break;
                 }
             }
-            // Aim and rope come from the newer snapshot as-is: the anchor is static
+            // Rope comes from the newer snapshot as-is: the anchor is static
             // while attached, and the flying hook is too fast to bother lerping.
             // Ammo/reload/health too: they step at most once per snapshot anyway.
-            result.Add(new RenderPlayer(np.PeerId, pos, np.Aim, np.Rope, np.RopePoint,
-                np.Ammo, np.ReloadTicks, np.Health, np.RespawnTicks, np.SpawnImmunityTicks,
-                np.ParryTicks, np.DashCooldown, next.Presentation));
+            result.Add(new RenderPlayer(simulation, next.Presentation));
         }
 
         return new InterpolatedState(result);
+    }
+
+    private static byte LerpAim(byte from, byte to, float t)
+    {
+        int shortestTurn = unchecked((sbyte)(byte)(to - from));
+        return unchecked((byte)(from + (int)MathF.Round(shortestTurn * t)));
     }
 }
