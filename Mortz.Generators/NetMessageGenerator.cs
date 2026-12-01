@@ -39,11 +39,11 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
         "[NetRow] type '{0}' cannot be serialized: {1}",
         "Mortz.Net", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    /// <summary>RowType is set only for row arrays, EnumType and EnumMembers only
-    /// for nullable byte-enums.</summary>
+    /// <summary>RowType is set only for row arrays, NestedRowType only for a row
+    /// held by a row, EnumType and EnumMembers only for nullable byte-enums.</summary>
     private sealed record FieldModel(
         string Name, string Type, string WireType, string? RowType, string? EnumType,
-        ImmutableArray<string> EnumMembers);
+        ImmutableArray<string> EnumMembers, string? NestedRowType = null);
 
     private sealed record MessageModel(
         string Namespace,
@@ -144,16 +144,16 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
             return new RowModel(ns, name, ImmutableArray<FieldModel>.Empty, diagnostics.ToImmutable());
         }
 
-        TryRowFields(symbol, diagnostics, ctx.TargetNode.GetLocation(),
+        TryRowFields(symbol, diagnostics, ctx.TargetNode.GetLocation(), allowNestedRow: true,
             out ImmutableArray<FieldModel> fields);
         return new RowModel(ns, name, fields, diagnostics.ToImmutable());
     }
 
-    /// <summary>Rows are depth 1: a row's own fields come through with allowRows
-    /// false, so arrays and nested rows are out.</summary>
+    /// <summary>A row's own fields come through with allowRows false, so arrays of
+    /// rows are out. A row may hold one row of scalars (allowNestedRow), no deeper.</summary>
     private static FieldModel? ResolveField(
         string name, ITypeSymbol type, bool allowRows, Location location,
-        ImmutableArray<Diagnostic>.Builder diagnostics)
+        ImmutableArray<Diagnostic>.Builder diagnostics, bool allowNestedRow = false)
     {
         string display = type.ToDisplayString();
         ImmutableHashSet<string> supported = allowRows ? _supportedTypes : _supportedRowTypes;
@@ -187,13 +187,28 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
             && type is IArrayTypeSymbol { Rank: 1, ElementType: INamedTypeSymbol element }
             && IsRow(element))
         {
-            if (!TryRowFields(element, diagnostics, location, out ImmutableArray<FieldModel> rowFields))
+            if (!TryRowFields(element, diagnostics, location, allowNestedRow: true,
+                    out ImmutableArray<FieldModel> rowFields))
                 return null;
             string signature =
                 $"{element.ToDisplayString()}({string.Join(",", rowFields.Select(Signature))})[]";
             return new FieldModel(
                 name, display, signature, element.ToDisplayString(), null,
                 ImmutableArray<string>.Empty);
+        }
+
+        if (allowNestedRow
+            && type is INamedTypeSymbol { TypeKind: TypeKind.Struct } nested
+            && IsRow(nested))
+        {
+            if (!TryRowFields(nested, diagnostics, location, allowNestedRow: false,
+                    out ImmutableArray<FieldModel> nestedFields))
+                return null;
+            string signature =
+                $"{nested.ToDisplayString()}({string.Join(",", nestedFields.Select(Signature))})";
+            return new FieldModel(
+                name, display, signature, null, null, ImmutableArray<string>.Empty,
+                nested.ToDisplayString());
         }
 
         diagnostics.Add(Diagnostic.Create(_unsupportedFieldType, location, name, display));
@@ -242,7 +257,7 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
     /// parameter reads back from the property of the same name.</summary>
     private static bool TryRowFields(
         INamedTypeSymbol row, ImmutableArray<Diagnostic>.Builder diagnostics, Location location,
-        out ImmutableArray<FieldModel> fields)
+        bool allowNestedRow, out ImmutableArray<FieldModel> fields)
     {
         fields = ImmutableArray<FieldModel>.Empty;
         IMethodSymbol? ctor = row.InstanceConstructors
@@ -269,7 +284,7 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
                 return false;
             }
             FieldModel? field = ResolveField(
-                property.Name, p.Type, allowRows: false, location, diagnostics);
+                property.Name, p.Type, allowRows: false, location, diagnostics, allowNestedRow);
             if (field == null)
                 return false;
             builder.Add(field);
@@ -686,6 +701,8 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
     {
         if (f.RowType != null)
             return $"w.WriteRows({receiver}.{f.Name});";
+        if (f.NestedRowType != null)
+            return $"global::{f.NestedRowType}.WriteTo(w, {receiver}.{f.Name});";
         if (f.EnumType != null)
             return $"w.Write((byte)({receiver}.{f.Name} ?? 0));";
         return f.WireType switch
@@ -700,6 +717,8 @@ public sealed class NetMessageGenerator : IIncrementalGenerator
     {
         if (f.RowType != null)
             return $"r.ReadRows<{f.RowType}>()";
+        if (f.NestedRowType != null)
+            return $"global::{f.NestedRowType}.ReadFrom(r)";
         if (f.EnumType != null)
         {
             // 0 is null, and so is any byte the enum does not name.

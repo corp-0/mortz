@@ -182,17 +182,15 @@ public partial class KillingSpreeAura : PlayerVfx
         };
         Sprite2D body = new()
         {
-            Texture = pose.BodyTexture,
-            FlipH = pose.FlipH,
             Material = material,
         };
+        pose.Body.ApplyTo(body);
         Sprite2D helmet = new()
         {
-            Texture = pose.HelmetTexture,
-            FlipH = pose.FlipH,
             ZIndex = 1,
             Material = material,
         };
+        pose.Helmet.ApplyTo(helmet);
 
         Node2D aimPivot = new()
         {

@@ -1,5 +1,6 @@
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
+using Mortz.Protocol.Net.Roster;
 using Xunit;
 
 namespace Mortz.Runtime.Tests.Net;
@@ -58,7 +59,7 @@ public class WireFrameTests
     [Fact]
     public void ClientAdmissionFramesRoundTrip()
     {
-        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "Gil", true, 3, 2, 1);
+        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "Gil", true, new PlayerAppearance(3, 2, ArmorColor.BRONZE));
 
         Assert.Equal(hello, AdmissionWire.DecodeFromClient(AdmissionWire.Encode(hello)));
         var proof = (SteamProof)AdmissionWire.DecodeFromClient(AdmissionWire.Encode(new SteamProof(2, 77UL, [5, 6])))!;

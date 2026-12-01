@@ -2,7 +2,6 @@ using Mortz.Core.Features;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Query;
 using Mortz.Server.Admin;
-using Mortz.Server.Admission;
 using Mortz.Server.Chat;
 using Mortz.Server.Content;
 using Mortz.Server.Diagnostics;
@@ -70,12 +69,11 @@ public sealed class GameServer : IDisposable, IHandle<Player, PhaseReadyMsg>
 
     public int PlayerCount => _roster.Count;
 
-    public void Connect(AdmittedPlayer admitted)
+    public void Connect(Player player)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _link.BeginLoading(admitted.PeerId, _phases.Generation, _clock.Ms);
-        Player player = _roster.Join(admitted.PeerId, admitted.Name, admitted.HelmetStyle,
-            admitted.BodyStyle, admitted.ArmorColor, admitted.Account);
+        _link.BeginLoading(player.PeerId, _phases.Generation, _clock.Ms);
+        _roster.Add(player);
         _scope.Raise<IObservePlayers>(feature => feature.PlayerJoined(player));
         _phases.Load(player);
     }

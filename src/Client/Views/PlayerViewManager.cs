@@ -51,6 +51,7 @@ public partial class PlayerViewManager : Node2D
                 continue;
             view.SetPlayerName(player.Name);
             view.SetTeam(player.Team);
+            view.SetAppearance(player.Appearance);
         }
     }
 
@@ -94,6 +95,7 @@ public partial class PlayerViewManager : Node2D
             view.SetIsLocal(isLocal);
             view.SetPlayerName(player.Name);
             view.SetTeam(player.Team);
+            view.SetAppearance(player.Appearance);
             AddChild(view);
             _views[peerId] = view;
         }

@@ -23,16 +23,12 @@ public sealed class LiveMatchFrameBuilder
         ImmutableArray<PresentedPlayer>.Builder players = ImmutableArray.CreateBuilder<PresentedPlayer>();
         ImmutableArray<RopeSegment>.Builder ropes = ImmutableArray.CreateBuilder<RopeSegment>();
         PlayerPresentationState localPresentation = default;
-        byte localHelmetStyle = 0, localBodyStyle = 0, localArmorColor = 0;
 
         foreach (RenderPlayer player in remoteState.Players)
         {
             if (player.PeerId == localId)
             {
                 localPresentation = player.Presentation;
-                localHelmetStyle = player.HelmetStyle;
-                localBodyStyle = player.BodyStyle;
-                localArmorColor = player.ArmorColor;
                 continue;
             }
 
@@ -59,8 +55,7 @@ public sealed class LiveMatchFrameBuilder
                 local.ParryTicks,
                 local.DashCooldown,
                 local.SpawnImmunityTicks,
-                localPresentation,
-                localHelmetStyle, localBodyStyle, localArmorColor);
+                localPresentation);
             players.Add(new PresentedPlayer(localId, viewState));
             if (local.Rope != RopeMode.NONE)
             {
@@ -120,8 +115,7 @@ public sealed class LiveMatchFrameBuilder
         player.ParryTicks,
         player.DashCooldown,
         player.SpawnImmunityTicks,
-        player.Presentation,
-        player.HelmetStyle, player.BodyStyle, player.ArmorColor);
+        player.Presentation);
 
     private static Vector2 BodyCenter(Vec2 feet) =>
         new(feet.X, feet.Y - SimConfig.PLAYER_HALF_HEIGHT);

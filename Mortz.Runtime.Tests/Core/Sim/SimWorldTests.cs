@@ -163,18 +163,6 @@ public class SimWorldTests
     }
 
     [Fact]
-    public void SnapshotProjectionCarriesTheRequestedAppearance()
-    {
-        MatchSnapshot snapshot = new(1,
-            [new ReplicatedPlayer(new PlayerState { PeerId = 1 }, default, HelmetStyle: 24, BodyStyle: 12, ArmorColor: 3)]);
-        MatchSnapshot restored = MatchSnapshot.Deserialize(snapshot.Serialize());
-        ReplicatedPlayer restoredPlayer = Assert.Single(restored.Players);
-        Assert.Equal(24, restoredPlayer.HelmetStyle);
-        Assert.Equal(12, restoredPlayer.BodyStyle);
-        Assert.Equal(3, restoredPlayer.ArmorColor);
-    }
-
-    [Fact]
     public void ATeamWithTheTeamsRuleOff_IsUnconstructible()
     {
         SimWorld w = new SimWorld(TestWorlds.Flat(), TestWorlds.ProductionConfig);

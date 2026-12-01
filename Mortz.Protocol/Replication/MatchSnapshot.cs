@@ -7,8 +7,7 @@ namespace Mortz.Protocol.Replication;
 
 public readonly record struct ReplicatedPlayer(
     PlayerState Simulation,
-    PlayerPresentationState Presentation, byte Slot = 0,
-    byte HelmetStyle = 0, byte BodyStyle = 0, byte ArmorColor = 0);
+    PlayerPresentationState Presentation, byte Slot = 0);
 
 /// <summary>Simulation and presentation state sampled atomically at one server tick.</summary>
 public record MatchSnapshot(

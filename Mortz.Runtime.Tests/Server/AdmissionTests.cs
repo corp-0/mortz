@@ -1,7 +1,9 @@
 using Mortz.Core.Identity;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
+using Mortz.Protocol.Net.Roster;
 using Mortz.Server.Admission;
+using Mortz.Server.Players;
 using Xunit;
 
 namespace Mortz.Runtime.Tests.Server;
@@ -304,7 +306,7 @@ public class AdmissionTests
         ManualVerifier verifier = new();
         RecordingTransport transport = new();
         using ServerAdmission admission = new(verifier, transport, () => 0);
-        List<AdmittedPlayer> players = [];
+        List<Player> players = [];
         admission.Admitted += players.Add;
         admission.Connected(2, 0);
         admission.Hello(2, Fixture.Hello, 0);
@@ -350,15 +352,31 @@ public class AdmissionTests
     }
 
     [Theory]
-    [InlineData(255, "name")]
-    [InlineData(25, "name")]
-    [InlineData(0, "1234567890123456789012345")]
-    [InlineData(0, null)]
-    public void InvalidProfileIsRejectedBeforeReservation(int helmetStyle, string? name)
+    [InlineData("", "Player 2")]
+    [InlineData("   ", "Player 2")]
+    [InlineData("\r\n\u202e", "Player 2")]
+    [InlineData("  hello\u202e  ", "hello")]
+    public void AdmittedNameIsSanitizedAndFallsBackToThePeerId(string requested, string expected)
+    {
+        using Fixture f = new();
+        f.Backend.Available = false;
+        f.Admission.Connected(2, f.Now);
+        f.Admission.Hello(2, Fixture.Hello with { Name = requested }, f.Now);
+        Assert.Equal(expected, Assert.Single(f.Players).Name);
+    }
+
+    [Theory]
+    [InlineData(PlayerAppearance.HELMET_COUNT, 0, 0, "name")]
+    [InlineData(0, PlayerAppearance.BODY_COUNT, 0, "name")]
+    [InlineData(0, 0, 200, "name")]
+    [InlineData(0, 0, 0, "1234567890123456789012345")]
+    [InlineData(0, 0, 0, null)]
+    public void InvalidProfileIsRejectedBeforeReservation(int helmet, int body, int armorColor, string? name)
     {
         using Fixture f = new();
         f.Admission.Connected(2, 0);
-        f.Admission.Hello(2, Fixture.Hello with { HelmetStyle = (byte)helmetStyle, Name = name! }, 0);
+        PlayerAppearance appearance = new((byte)helmet, (byte)body, (ArmorColor)armorColor);
+        f.Admission.Hello(2, Fixture.Hello with { Appearance = appearance, Name = name! }, 0);
         Assert.Equal(AdmissionRejection.INVALID_PROFILE, Assert.Single(f.Rejections).Reason);
         Assert.Equal(0, f.Admission.ReservedCount);
     }
@@ -396,7 +414,7 @@ public class AdmissionTests
         public readonly Backend Backend = new();
         public readonly VerificationSessions Sessions;
         public readonly ServerAdmission Admission;
-        public readonly List<AdmittedPlayer> Players = [];
+        public readonly List<Player> Players = [];
         public readonly List<int> Departed = [];
         public ulong Now;
         public Fixture()

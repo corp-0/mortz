@@ -1,3 +1,5 @@
+using Mortz.Protocol.Net.Roster;
+
 namespace Mortz.Protocol.Net.Admission;
 
 /// <summary>Server to client, first message after connecting: the client's peer id for this session.</summary>
@@ -23,9 +25,7 @@ public static class AdmissionWire
         w.Write(hello.SchemaHash);
         w.Write(hello.Name);
         w.Write(hello.Steam);
-        w.Write(hello.HelmetStyle);
-        w.Write(hello.BodyStyle);
-        w.Write(hello.ArmorColor);
+        PlayerAppearance.WriteTo(w, hello.Appearance);
     });
 
     public static byte[] Encode(SteamProof proof) => Write(Type.PROOF, w =>
@@ -75,7 +75,7 @@ public static class AdmissionWire
             return new AdmissionHello(version, 0, "", false);
         }
         return new AdmissionHello(version, r.ReadUInt64(), NetIo.ReadString(r), r.ReadBoolean(),
-            r.ReadByte(), r.ReadByte(), r.ReadByte());
+            PlayerAppearance.ReadFrom(r));
     }
 
     /// <summary>Server-to-client frames: offer, accepted, rejected or <see cref="PeerAssigned"/>.

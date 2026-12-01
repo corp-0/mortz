@@ -19,7 +19,8 @@ public class ModifierReplicationTests
     public void MutationAndInitialSyncShareTheSameRevisionAndEffectiveTick()
     {
         Roster roster = new();
-        Player player = roster.Join(1, "player");
+        Player player = new(1, "player");
+        roster.Add(player);
         FeatureScope scope = new("match");
         MapSnapshot map = TestServer.Map("arena", "Arena");
         MatchRuntime runtime = new(map.BuildMask(), new MatchConfig(), 10, scope, 3);

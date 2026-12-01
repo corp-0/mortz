@@ -14,5 +14,4 @@ public readonly record struct PlayerViewState(
     byte ParryTicks,
     byte DashCooldown,
     byte SpawnImmunityTicks,
-    PlayerPresentationState Presentation = default,
-    byte HelmetStyle = 0, byte BodyStyle = 0, byte ArmorColor = 0);
+    PlayerPresentationState Presentation = default);

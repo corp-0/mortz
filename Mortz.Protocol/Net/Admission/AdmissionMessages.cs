@@ -1,3 +1,5 @@
+using Mortz.Protocol.Net.Roster;
+
 namespace Mortz.Protocol.Net.Admission;
 
 public enum AdmissionMode { GUEST, STEAM }
@@ -24,7 +26,7 @@ public enum AdmissionRejection
 }
 
 public readonly record struct AdmissionHello(int ProtocolVersion, ulong SchemaHash, string Name, bool Steam,
-    byte HelmetStyle = 0, byte BodyStyle = 0, byte ArmorColor = 0);
+    PlayerAppearance Appearance = default);
 public readonly record struct AdmissionOffer(int Attempt, AdmissionMode Mode, ulong ServerAccountId);
 public readonly record struct AdmissionAccepted(int Attempt, AdmissionMode Mode);
 public readonly record struct AdmissionRejected(int Attempt, AdmissionRejection Reason);

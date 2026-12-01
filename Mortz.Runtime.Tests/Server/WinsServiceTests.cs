@@ -30,9 +30,11 @@ public class WinsServiceTests
     [Fact]
     public void WinsAccumulatePerPeer()
     {
-        Player seven = _roster.Join(7, "seven");
-        _roster.Join(8, "eight");
-        Player nine = _roster.Join(9, "nine");
+        Player seven = new(7, "seven");
+        _roster.Add(seven);
+        _roster.Add(new Player(8, "eight"));
+        Player nine = new(9, "nine");
+        _roster.Add(nine);
 
         _wins.Record([seven]);
         _wins.Record([seven]);
@@ -48,20 +50,24 @@ public class WinsServiceTests
     [Fact]
     public void LeavingDeletesTheTally()
     {
-        Player seven = _roster.Join(7, "seven");
+        Player seven = new(7, "seven");
+        _roster.Add(seven);
         _wins.Record([seven]);
         Assert.Equal(1, LoadLobby(seven)[7]);
 
         _roster.Leave(7);
         _scope.Forget(seven);
 
-        Assert.Equal(0, LoadLobby(_roster.Join(7, "seven"))[7]);
+        Player rejoined = new(7, "seven");
+        _roster.Add(rejoined);
+        Assert.Equal(0, LoadLobby(rejoined)[7]);
     }
 
     [Fact]
     public void OnlyALobbyLoadSendsTheTable()
     {
-        Player seven = _roster.Join(7, "seven");
+        Player seven = new(7, "seven");
+        _roster.Add(seven);
 
         _wins.Load(seven, new PhaseLoad(ServerPhaseKind.MATCH, 2, Initial: true));
 
@@ -71,8 +77,10 @@ public class WinsServiceTests
     [Fact]
     public void RecordsTheWinnersOfTheCompletedMatch()
     {
-        Player winner = _roster.Join(1, "winner");
-        Player victim = _roster.Join(2, "victim");
+        Player winner = new(1, "winner");
+        _roster.Add(winner);
+        Player victim = new(2, "victim");
+        _roster.Add(victim);
         MatchRuntime runtime = new(
             new TerrainMask(128, 128, (_, _) => false, (_, _) => false),
             new MatchConfig

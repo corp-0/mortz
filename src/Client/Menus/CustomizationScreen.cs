@@ -2,7 +2,8 @@ using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Settings;
-using Mortz.Core.Sim;
+using Mortz.Client.Views;
+using Mortz.Protocol.Net.Roster;
 
 namespace Mortz.Client.Menus;
 
@@ -14,18 +15,13 @@ public partial class CustomizationScreen : Control
     [Signal] public delegate void SavedEventHandler();
 
     [Export] private LineEdit _playerNameEdit = null!;
-    [Export] private TextureRect _helmetPreview = null!;
+    [Export] private PlayerBody _preview = null!;
     [Export] private Label _helmetPosition = null!;
     [Export] private Label _bodyPosition = null!;
     [Export] private Label _armorColorPosition = null!;
-    [Export] private Texture2D _helmetSheet = null!;
-    [Export] private Texture2D _bodySheet = null!;
-    [Export] private TextureRect _bodyPreview = null!;
     [Export] private Label _status = null!;
 
-    private int _selectedHelmetStyle;
-    private int _selectedBodyStyle;
-    private int _selectedArmorColor;
+    private PlayerAppearance _selected;
 
     [Dependency]
     private ClientSettings Settings => this.DependOn<ClientSettings>();
@@ -35,11 +31,7 @@ public partial class CustomizationScreen : Control
     public void Open(string prompt = "")
     {
         _playerNameEdit.Text = Settings.PlayerName;
-        _selectedHelmetStyle = Settings.HelmetStyle;
-        _selectedBodyStyle = Settings.BodyStyle;
-        _selectedArmorColor = Settings.ArmorColor;
-        UpdateHelmetPreview();
-        UpdateChoices();
+        ShowSelection(Settings.Appearance);
         _status.Text = prompt;
         _playerNameEdit.GrabFocus();
     }
@@ -48,77 +40,45 @@ public partial class CustomizationScreen : Control
 
     public void OnSavePressed()
     {
-        Settings.SetAppearance(_playerNameEdit.Text, _selectedHelmetStyle, _selectedBodyStyle, _selectedArmorColor);
+        Settings.SetIdentity(_playerNameEdit.Text, _selected);
         _playerNameEdit.Text = Settings.PlayerName;
         if (!Settings.HasIdentity)
         {
-            _status.Text = "Choose a name and helmet style before playing.";
+            _status.Text = "Choose a name before playing.";
             return;
         }
         EmitSignal(SignalName.Saved);
     }
 
-    public void OnPreviousHelmetStylePressed() => SelectHelmetStyle(_selectedHelmetStyle - 1);
+    public void OnPreviousHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, -1, PlayerAppearance.HELMET_COUNT) });
 
-    public void OnNextHelmetStylePressed() => SelectHelmetStyle(_selectedHelmetStyle + 1);
+    public void OnNextHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, 1, PlayerAppearance.HELMET_COUNT) });
 
-    public void OnPreviousBodyPressed() => SelectBody(_selectedBodyStyle - 1);
-    public void OnNextBodyPressed() => SelectBody(_selectedBodyStyle + 1);
-    public void OnPreviousColorPressed() => SelectColor(_selectedArmorColor - 1);
-    public void OnNextColorPressed() => SelectColor(_selectedArmorColor + 1);
+    public void OnPreviousBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, -1, PlayerAppearance.BODY_COUNT) });
+
+    public void OnNextBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, 1, PlayerAppearance.BODY_COUNT) });
+
+    public void OnPreviousColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, -1, PlayerAppearance.ARMOR_COLOR_COUNT) });
+
+    public void OnNextColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, 1, PlayerAppearance.ARMOR_COLOR_COUNT) });
 
     public void OnBackPressed() => EmitSignal(SignalName.BackRequested);
 
-    private void SelectHelmetStyle(int style)
+    private static byte Step(byte value, int direction, int count) =>
+        (byte)((value + direction + count) % count);
+
+    private void ShowSelection(PlayerAppearance appearance)
     {
-        _selectedHelmetStyle = (style + SimConfig.APPEARANCE_STYLE_COUNT) % SimConfig.APPEARANCE_STYLE_COUNT;
-        UpdateHelmetPreview();
+        _selected = appearance;
+        _preview.Wear(appearance);
+        _helmetPosition.Text = $"Helmet: {appearance.Helmet + 1} / {PlayerAppearance.HELMET_COUNT}";
+        _bodyPosition.Text = $"Body: {appearance.Body + 1} / {PlayerAppearance.BODY_COUNT}";
+        _armorColorPosition.Text = $"Color: {FormatColorName(appearance.ArmorColor)}";
     }
 
-    private void SelectBody(int style)
+    private static string FormatColorName(ArmorColor color)
     {
-        _selectedBodyStyle = (style + SimConfig.APPEARANCE_STYLE_COUNT) % SimConfig.APPEARANCE_STYLE_COUNT;
-        UpdatePreview();
-        UpdateChoices();
-    }
-
-    private void SelectColor(int color)
-    {
-        _selectedArmorColor = (color + ArmorColorStates.Count) % ArmorColorStates.Count;
-        UpdateChoices();
-    }
-
-    private void UpdateChoices()
-    {
-        _helmetPosition.Text = $"Helmet: {_selectedHelmetStyle + 1} / {SimConfig.APPEARANCE_STYLE_COUNT}";
-        _bodyPosition.Text = $"Body: {_selectedBodyStyle + 1} / {SimConfig.APPEARANCE_STYLE_COUNT}";
-        _armorColorPosition.Text = ArmorColorStates.Name(_selectedArmorColor);
-    }
-
-    private void UpdateHelmetPreview()
-    {
-        UpdatePreview();
-        UpdateChoices();
-    }
-
-    private void UpdatePreview()
-    {
-        _bodyPreview.Texture = PreviewFrame(_bodySheet, _selectedBodyStyle);
-        _helmetPreview.Texture = PreviewFrame(_helmetSheet, _selectedHelmetStyle);
-    }
-
-    private static AtlasTexture PreviewFrame(Texture2D sheet, int style)
-    {
-        int frameWidth = sheet.GetWidth() / SimConfig.APPEARANCE_SHEET_COLUMNS;
-        int rows = (SimConfig.APPEARANCE_STYLE_COUNT + SimConfig.APPEARANCE_SHEET_COLUMNS - 1) / SimConfig.APPEARANCE_SHEET_COLUMNS;
-        int frameHeight = sheet.GetHeight() / rows;
-        int frame = style % SimConfig.APPEARANCE_STYLE_COUNT;
-        return new AtlasTexture
-        {
-            Atlas = sheet,
-            Region = new Rect2(frame % SimConfig.APPEARANCE_SHEET_COLUMNS * frameWidth,
-                frame / SimConfig.APPEARANCE_SHEET_COLUMNS * frameHeight,
-                frameWidth, frameHeight),
-        };
+        string name = color.ToString();
+        return name[..1] + name[1..].ToLowerInvariant();
     }
 }

@@ -95,7 +95,7 @@ public sealed class SnapshotBuffer
             // Ammo/reload/health too: they step at most once per snapshot anyway.
             result.Add(new RenderPlayer(np.PeerId, pos, np.Aim, np.Rope, np.RopePoint,
                 np.Ammo, np.ReloadTicks, np.Health, np.RespawnTicks, np.SpawnImmunityTicks,
-                np.ParryTicks, np.DashCooldown, next.Presentation, next.HelmetStyle, next.BodyStyle, next.ArmorColor));
+                np.ParryTicks, np.DashCooldown, next.Presentation));
         }
 
         return new InterpolatedState(result);

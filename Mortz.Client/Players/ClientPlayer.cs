@@ -15,9 +15,9 @@ public sealed class ClientPlayer(
     public ClientMatchPlayer? Match { get; private set; } =
         matchBaseStats == null ? null : new ClientMatchPlayer(matchBaseStats);
 
-    private readonly record struct Identity(string Name, Team? Team, byte HelmetStyle, byte BodyStyle, byte ArmorColor, bool Ready);
+    private readonly record struct Identity(string Name, Team? Team, PlayerAppearance Appearance, bool Ready);
 
-    private Identity _identity = new(UnknownName(peerId), null, 0, 0, 0, false);
+    private Identity _identity = new(UnknownName(peerId), null, default, false);
 
     /// <summary>Placeholder until the first broadcast lands, deliberately
     /// unlike a real name so a lookup race cannot pass for one.</summary>
@@ -26,9 +26,7 @@ public sealed class ClientPlayer(
     /// <summary>Null when teams are off or no broadcast assigned one yet.</summary>
     public Team? Team => _identity.Team;
 
-    public byte HelmetStyle => _identity.HelmetStyle;
-    public byte BodyStyle => _identity.BodyStyle;
-    public byte ArmorColor => _identity.ArmorColor;
+    public PlayerAppearance Appearance => _identity.Appearance;
 
     public bool Ready => _identity.Ready;
 
@@ -49,9 +47,7 @@ public sealed class ClientPlayer(
     {
         Name = entry.Name,
         Team = entry.Team,
-        HelmetStyle = entry.HelmetStyle,
-        BodyStyle = entry.BodyStyle,
-        ArmorColor = entry.ArmorColor,
+        Appearance = entry.Appearance,
     });
 
     internal void ApplyTyping(bool isTyping) => IsTyping = isTyping;

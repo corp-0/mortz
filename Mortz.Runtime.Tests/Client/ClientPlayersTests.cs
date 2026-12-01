@@ -21,8 +21,8 @@ public class ClientPlayersTests : RuntimeServiceTest
         public int Value { get; set; }
     }
 
-    private static RosterEntry Entry(int peerId, string name, byte helmetStyle = 0,
-        Team? team = null, byte slot = 1) => new(peerId, name, team, slot, helmetStyle);
+    private static RosterEntry Entry(int peerId, string name, PlayerAppearance appearance = default,
+        Team? team = null, byte slot = 1) => new(peerId, name, team, slot, appearance);
 
     private static LobbyStateMsg Lobby(params LobbyMember[] members) => new(members, []);
 
@@ -32,12 +32,13 @@ public class ClientPlayersTests : RuntimeServiceTest
         ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
         new RosterMsg([Entry(1, "Alice", slot: 1), Entry(2, "Bob", slot: 2)]).Broadcast(Router);
 
-        new RosterMsg([Entry(2, "Bobby", helmetStyle: 3, team: Team.RED, slot: 1)]).Broadcast(Router);
+        PlayerAppearance look = new(3, 4, ArmorColor.COBALT);
+        new RosterMsg([Entry(2, "Bobby", look, team: Team.RED, slot: 1)]).Broadcast(Router);
 
         Assert.Null(players.Find(1));
         ClientPlayer bobby = players.Find(2)!;
         Assert.Equal("Bobby", bobby.Name);
-        Assert.Equal(3, bobby.HelmetStyle);
+        Assert.Equal(look, bobby.Appearance);
         Assert.Equal(Team.RED, bobby.Team);
         Assert.Equal(2, players.Table.PeerInSlot(new NetSlot(1)));
     }
@@ -66,14 +67,15 @@ public class ClientPlayersTests : RuntimeServiceTest
         ClientPlayers players = RegisterRuntime(new ClientPlayers(Scope));
 
         Lobby(new LobbyMember(1, "Alice", true, Team.BLUE)).Broadcast(Router);
-        new RosterMsg([Entry(1, "Alice", helmetStyle: 5, team: Team.BLUE)]).Broadcast(Router);
+        PlayerAppearance look = new(5, 1, ArmorColor.TIN);
+        new RosterMsg([Entry(1, "Alice", look, team: Team.BLUE)]).Broadcast(Router);
         ClientPlayer alice = players.Find(1)!;
         Assert.True(alice.Ready);
-        Assert.Equal(5, alice.HelmetStyle);
+        Assert.Equal(look, alice.Appearance);
 
         Lobby(new LobbyMember(1, "Alice", false, Team.BLUE)).Broadcast(Router);
         Assert.False(alice.Ready);
-        Assert.Equal(5, alice.HelmetStyle);
+        Assert.Equal(look, alice.Appearance);
     }
 
     [Fact]

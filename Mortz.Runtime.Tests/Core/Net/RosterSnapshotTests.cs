@@ -23,12 +23,10 @@ public class RosterSnapshotTests
     [Fact]
     public void APeerIsFoundByItsId()
     {
-        RosterSnapshot snapshot = new([new RosterEntry(11, "Alice",
-            Team.RED, 1, 4)]);
+        RosterSnapshot snapshot = new([new RosterEntry(11, "Alice", Team.RED, 1)]);
 
         Assert.True(snapshot.TryFind(11, out RosterEntry entry));
         Assert.Equal("Alice", entry.Name);
-        Assert.Equal(4, entry.HelmetStyle);
         Assert.False(snapshot.TryFind(22, out _));
     }
 

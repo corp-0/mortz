@@ -73,7 +73,7 @@ internal sealed class TestServer : IDisposable
 
     public void Connect(int peerId, string name)
     {
-        Server.Connect(new(peerId, name, 0));
+        Server.Connect(new(peerId, name));
         Ready(peerId);
     }
 

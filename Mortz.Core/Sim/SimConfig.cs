@@ -15,10 +15,6 @@ public static class SimConfig
     public const float PLAYER_HALF_WIDTH = 16;
     public const float PLAYER_HALF_HEIGHT = 16;
 
-    /// <summary>Selectable appearance styles on the bundled sprite sheets. (Player.tscn's hframes must match)</summary>
-    public const int APPEARANCE_STYLE_COUNT = 25;
-    public const int APPEARANCE_SHEET_COLUMNS = 5;
-
     /// <summary>Max wall height (px) walked over automatically; makes carved rubble traversable.</summary>
     public const int STEP_UP_PIXELS = 4;
 
