@@ -1,5 +1,6 @@
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
+using Mortz.Protocol.Net.Roster;
 
 namespace Mortz.Client.Session;
 
@@ -25,8 +26,7 @@ public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTran
     public event Action<AdmissionMode>? Accepted;
     public event Action<AdmissionRejection>? Rejected;
 
-    public void Begin(string name, byte helmetStyle, byte bodyStyle, byte armorColor,
-        ulong now, ulong knownRecipient = 0)
+    public void Begin(string name, PlayerAppearance appearance, ulong now, ulong knownRecipient = 0)
     {
         Reset();
         _knownRecipient = knownRecipient;
@@ -34,7 +34,7 @@ public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTran
         _deadline = AdmissionLimits.Deadline(now, AdmissionLimits.CLIENT_MS);
         Stage = ClientAdmissionStage.OFFER;
         transport.Hello(new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, name, _steam,
-            helmetStyle, bodyStyle, armorColor));
+            appearance));
     }
 
     public void Offer(AdmissionOffer offer, ulong now)

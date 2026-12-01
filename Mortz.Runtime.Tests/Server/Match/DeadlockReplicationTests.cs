@@ -41,7 +41,8 @@ public class DeadlockReplicationTests
         MatchRuntime runtime = new(map.BuildMask(), config, 2, scope, 3, zones: map.Zones);
         for (int id = 1; id <= 3; id++)
         {
-            Player player = roster.Join(id, $"P{id}");
+            Player player = new(id, $"P{id}");
+            roster.Add(player);
             if (id < 3) runtime.Seat(player, id == 1 ? Team.BLUE : Team.RED);
             else runtime.AddJipSpectator(player);
             link.BeginLoading(id, 3, 0);
@@ -94,8 +95,10 @@ public class DeadlockReplicationTests
         RecordingTransport wire = new();
         ReadyLink link = new(wire);
         MatchRuntime runtime = new(map.BuildMask(), config, 2, scope, 3, zones: map.Zones);
-        Player blue = roster.Join(1, "Blue");
-        Player spectator = roster.Join(2, "Spectator");
+        Player blue = new(1, "Blue");
+        roster.Add(blue);
+        Player spectator = new(2, "Spectator");
+        roster.Add(spectator);
         foreach (Player player in roster)
         {
             link.BeginLoading(player.PeerId, 3, 0);

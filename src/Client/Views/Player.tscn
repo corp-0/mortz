@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://4ksxyg8c7l8k"]
 
-[ext_resource type="Texture2D" uid="uid://bixaxn83876w6" path="res://Assets/ScifiCritters4.PNG" id="1_el0ul"]
+[ext_resource type="PackedScene" path="res://src/Client/Views/PlayerBody.tscn" id="1_body"]
 [ext_resource type="Texture2D" uid="uid://dwe3tj73fx26j" path="res://Assets/BaseCannon.png" id="2_2h1fo"]
 [ext_resource type="Script" uid="uid://b7lehci78rb18" path="res://src/Client/Views/PlayerView.cs" id="3_pview"]
 [ext_resource type="Script" uid="uid://b6jvo56n8bmbd" path="res://src/Client/Views/PlayerReloadIndicator.cs" id="4_reload"]
@@ -73,12 +73,9 @@ animations = [{
 "speed": 5.0
 }]
 
-[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_helmetLayer", "_bodyLayer", "_aimPivot", "_launcher", "_reloadBar", "_nameplate", "_dashDust", "_typingAnimation", "_vfx")]
+[node name="Player" type="Node2D" unique_id=1524314240 node_paths=PackedStringArray("_body", "_aimPivot", "_launcher", "_reloadBar", "_nameplate", "_dashDust", "_typingAnimation", "_vfx")]
 script = ExtResource("3_pview")
-_helmetLayer = NodePath("HelmetLayer")
-_bodyLayer = NodePath("BodyLayer")
-_helmetSheet = ExtResource("1_el0ul")
-_armorSheet = ExtResource("1_el0ul")
+_body = NodePath("PlayerBody")
 _aimPivot = NodePath("AimPivot")
 _launcher = NodePath("AimPivot/Launcher")
 _reloadBar = NodePath("ReloadingTime")
@@ -87,12 +84,7 @@ _dashDust = NodePath("DashDust")
 _typingAnimation = NodePath("AnimatedSprite2D")
 _vfx = NodePath("Vfx")
 
-[node name="HelmetLayer" type="Sprite2D" parent="." unique_id=1845331941]
-z_index = 1
-texture_filter = 1
-
-[node name="BodyLayer" type="Sprite2D" parent="." unique_id=1845331942]
-texture_filter = 1
+[node name="PlayerBody" parent="." unique_id=1845331941 instance=ExtResource("1_body")]
 
 [node name="ReloadingTime" type="ProgressBar" parent="." unique_id=1801305937]
 visible = false

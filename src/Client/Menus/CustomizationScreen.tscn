@@ -1,10 +1,10 @@
 [gd_scene format=3 uid="uid://b86jqbl2lr84v"]
 
 [ext_resource type="Script" uid="uid://c8gie3xcpplkw" path="res://src/Client/Menus/CustomizationScreen.cs" id="1_vv0nd"]
-[ext_resource type="Texture2D" uid="uid://bixaxn83876w6" path="res://Assets/ScifiCritters4.PNG" id="2_character_sheet"]
+[ext_resource type="PackedScene" path="res://src/Client/Views/PlayerBody.tscn" id="2_body"]
 [ext_resource type="FontFile" uid="uid://d0beohx8ly6m8" path="res://Assets/Fonts/Barlow_Condensed/BarlowCondensed-Black.ttf" id="3_mmid4"]
 
-[node name="Customization" type="Control" unique_id=1644661506 node_paths=PackedStringArray("_playerNameEdit", "_helmetPreview", "_helmetPosition", "_bodyPosition", "_armorColorPosition", "_bodyPreview", "_status")]
+[node name="Customization" type="Control" unique_id=1644661506 node_paths=PackedStringArray("_playerNameEdit", "_preview", "_helmetPosition", "_bodyPosition", "_armorColorPosition", "_status")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -13,13 +13,10 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_vv0nd")
 _playerNameEdit = NodePath("Center/Panel/Margin/Column/PlayerNameEdit")
-_helmetPreview = NodePath("Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers/HelmetPreview")
+_preview = NodePath("Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers/PlayerBody")
 _helmetPosition = NodePath("Center/Panel/Margin/Column/HelmetPosition")
 _bodyPosition = NodePath("Center/Panel/Margin/Column/BodyPosition")
 _armorColorPosition = NodePath("Center/Panel/Margin/Column/ArmorColorPosition")
-_helmetSheet = ExtResource("2_character_sheet")
-_bodySheet = ExtResource("2_character_sheet")
-_bodyPreview = NodePath("Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers/BodyPreview")
 _status = NodePath("Center/Panel/Margin/Column/Status")
 
 [node name="Background" type="ColorRect" parent="." unique_id=1541445504]
@@ -105,6 +102,7 @@ text = "<"
 [node name="PreviousColor" type="Button" parent="Center/Panel/Margin/Column/AppearancePicker/PreviousButtons" unique_id=2077456440]
 custom_minimum_size = Vector2(64, 56)
 layout_mode = 2
+tooltip_text = "Previous armor color"
 theme_override_font_sizes/font_size = 30
 text = "<"
 
@@ -124,27 +122,9 @@ custom_minimum_size = Vector2(160, 160)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="BodyPreview" type="TextureRect" parent="Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers" unique_id=1749775773]
-texture_filter = 1
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="HelmetPreview" type="TextureRect" parent="Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers" unique_id=892470063]
-texture_filter = 1
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-expand_mode = 1
-stretch_mode = 5
+[node name="PlayerBody" parent="Center/Panel/Margin/Column/AppearancePicker/PreviewPanel/PreviewMargin/PreviewLayers" instance=ExtResource("2_body")]
+position = Vector2(80, 80)
+scale = Vector2(5, 5)
 
 [node name="NextButtons" type="VBoxContainer" parent="Center/Panel/Margin/Column/AppearancePicker" unique_id=1861835591]
 layout_mode = 2
@@ -168,6 +148,7 @@ text = ">"
 [node name="NextColor" type="Button" parent="Center/Panel/Margin/Column/AppearancePicker/NextButtons" unique_id=922302504]
 custom_minimum_size = Vector2(64, 56)
 layout_mode = 2
+tooltip_text = "Next armor color"
 theme_override_font_sizes/font_size = 30
 text = ">"
 
@@ -184,12 +165,8 @@ horizontal_alignment = 1
 [node name="ArmorColorPosition" type="Label" parent="Center/Panel/Margin/Column" unique_id=659867123]
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
-text = "Color: Steel"
+text = "Color: Brass"
 horizontal_alignment = 1
-
-[node name="ArmorColorPicker" type="HBoxContainer" parent="Center/Panel/Margin/Column" unique_id=1903712535]
-layout_mode = 2
-alignment = 1
 
 [node name="Status" type="Label" parent="Center/Panel/Margin/Column" unique_id=1729495059]
 custom_minimum_size = Vector2(1, 0)

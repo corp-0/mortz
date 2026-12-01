@@ -2,6 +2,7 @@ using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Chat;
 using Mortz.Protocol.Net.Lobby;
 using Mortz.Protocol.Net.Query;
+using Mortz.Protocol.Net.Roster;
 using Mortz.Protocol.Net.Stats;
 using Mortz.Server.Hooks;
 using Mortz.Server.Phases;
@@ -24,12 +25,11 @@ public class GameServerConnectTests : IDisposable
         PlayerObserver observer = new();
         using TestServer server = new(observer: observer);
 
-        server.Server.Connect(new(7, "alice", 4, 5, 2));
+        PlayerAppearance appearance = new(4, 5, ArmorColor.TIN);
+        server.Server.Connect(new(7, "alice", appearance));
         server.Ready(7);
         Player player = Assert.IsType<Player>(observer.Joined);
-        Assert.Equal(4, player.HelmetStyle);
-        Assert.Equal(5, player.BodyStyle);
-        Assert.Equal(2, player.ArmorColor);
+        Assert.Equal(appearance, player.Appearance);
 
         server.Receive(7, new SetReadyMsg(true));
         server.Tick();

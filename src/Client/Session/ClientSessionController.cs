@@ -337,8 +337,7 @@ public partial class ClientSessionController : Node, ISessionExit,
         _connection.Connected();
         _log.Information("connected, peer id {PeerId}", Network.LocalPeerId);
         _menu?.SetStatus("Waiting for admission...");
-        _admission!.Begin(_connection.PlayerName, (byte)Settings.HelmetStyle,
-            (byte)Settings.BodyStyle, (byte)Settings.ArmorColor, Time.GetTicksMsec(), _knownRecipient);
+        _admission!.Begin(_connection.PlayerName, Settings.Appearance, Time.GetTicksMsec(), _knownRecipient);
     }
 
     private void OnOffer(AdmissionOffer offer)

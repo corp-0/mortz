@@ -94,7 +94,7 @@ public class MatchReplication(
             if (!runtime.World.Players.TryGetValue(player.PeerId, out PlayerState state))
                 continue;
             entries.Add(new RosterEntry(player.PeerId, player.Name,
-                state.Team, _slots[player.PeerId], player.HelmetStyle, player.BodyStyle, player.ArmorColor));
+                state.Team, _slots[player.PeerId], player.Appearance));
         }
 
         link.Broadcast(new RosterMsg([.. entries], ++_rosterRevision));
@@ -206,8 +206,7 @@ public class MatchReplication(
         [
             .. simulation.Players.Select(player => new ReplicatedPlayer(
                 player,
-                runtime.PresentationOf(player), _slots[player.PeerId],
-                roster.Find(player.PeerId)!.HelmetStyle, roster.Find(player.PeerId)!.BodyStyle, roster.Find(player.PeerId)!.ArmorColor))
+                runtime.PresentationOf(player), _slots[player.PeerId]))
         ];
         return new MatchSnapshot(simulation.Tick, players, runtime.Generation, _rosterRevision) { Objective = runtime.Objective };
     }

@@ -26,9 +26,6 @@ public static class MatchSnapshotWire
         {
             writer.Write(player.Presentation.KillingSpreeMagnitude);
             writer.Write(player.Presentation.IsBleeding);
-            writer.Write(player.HelmetStyle);
-            writer.Write(player.BodyStyle);
-            writer.Write(player.ArmorColor);
         }
         options.Objective.Write(ref writer, snapshot.Objective);
     }
@@ -45,8 +42,7 @@ public static class MatchSnapshotWire
         {
             players[i] = new ReplicatedPlayer(
                 simulationPlayers[i],
-                ReadPresentation(reader), HelmetStyle: reader.ReadByte(),
-                BodyStyle: reader.ReadByte(), ArmorColor: reader.ReadByte());
+                ReadPresentation(reader));
         }
         ObjectiveState objective = (objectiveWire ?? ObjectiveWire.None).Read(reader);
         if (stream.Position != stream.Length)
