@@ -14,13 +14,18 @@ public class ConfigCodecGenerator : IIncrementalGenerator
     {
         context.RegisterSourceOutput(context.CompilationProvider, (output, compilation) =>
         {
-            AttributeData? marker = compilation.Assembly.GetAttributes().FirstOrDefault(attribute =>
-                attribute.AttributeClass?.ToDisplayString() == "Mortz.Core.Match.Configuration.ConfigCodecsAttribute");
-            if (marker?.ConstructorArguments.FirstOrDefault().Value is not INamedTypeSymbol root)
+            if (FindRoot(compilation) is not { } root)
                 return;
             HashSet<string> emitted = [];
             Emit(output, root, emitted);
         });
+    }
+
+    internal static INamedTypeSymbol? FindRoot(Compilation compilation)
+    {
+        AttributeData? marker = compilation.Assembly.GetAttributes().FirstOrDefault(attribute =>
+            attribute.AttributeClass?.ToDisplayString() == PREFIX + "ConfigCodecsAttribute");
+        return marker?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
     }
 
     private static bool Has(IPropertySymbol property, string name) => property.GetAttributes()
@@ -29,6 +34,13 @@ public class ConfigCodecGenerator : IIncrementalGenerator
     private static bool IsVariant(IPropertySymbol property) => property.Type.GetAttributes()
         .Any(attribute => attribute.AttributeClass?.ToDisplayString() == PREFIX + "ConfigVariantAttribute");
 
+    internal static IPropertySymbol[] ListWireFields(INamedTypeSymbol type) => type.GetMembers().OfType<IPropertySymbol>()
+        .Where(property => Has(property, "ConfigSection") || IsVariant(property) ||
+            Has(property, "PlayerStat") || Has(property, "MatchRule")).ToArray();
+
+    internal static AttributeData[] ListVariantCases(INamedTypeSymbol type) => type.GetAttributes().Where(attribute =>
+        attribute.AttributeClass?.ToDisplayString() == PREFIX + "ConfigVariantAttribute").ToArray();
+
     private static string TypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
     private static string Codec(ITypeSymbol type) => TypeName(type) + "Codec";
 
@@ -36,11 +48,8 @@ public class ConfigCodecGenerator : IIncrementalGenerator
     {
         if (!emitted.Add(TypeName(type)))
             return;
-        IPropertySymbol[] fields = type.GetMembers().OfType<IPropertySymbol>()
-            .Where(property => Has(property, "ConfigSection") || IsVariant(property) ||
-                Has(property, "PlayerStat") || Has(property, "MatchRule")).ToArray();
-        AttributeData[] cases = type.GetAttributes().Where(attribute =>
-            attribute.AttributeClass?.ToDisplayString() == PREFIX + "ConfigVariantAttribute").ToArray();
+        IPropertySymbol[] fields = ListWireFields(type);
+        AttributeData[] cases = ListVariantCases(type);
         foreach (IPropertySymbol field in fields.Where(field => Has(field, "ConfigSection") || IsVariant(field)))
         {
             Emit(output, (INamedTypeSymbol)field.Type, emitted);
