@@ -267,12 +267,15 @@ public sealed class ClientSession(IClientLink link, IMapSource maps) : IDisposab
     private void PredictTick(Entity body, int seq, PlayerInput input)
     {
         PredictedTick++;
-        body.Set(new InputFrame(input, input, InputButtons.NONE, seq, [new ConsumedInput(seq, input)]));
         StageContext context = StageContext.ForPrediction(World, PredictedTick, body);
-        foreach (ISystem system in _prediction)
+        World.Predict(() =>
         {
-            system.Run(context);
-        }
+            body.Set(new InputFrame(input, input, InputButtons.NONE, seq, [new ConsumedInput(seq, input)]));
+            foreach (ISystem system in _prediction)
+            {
+                system.Run(context);
+            }
+        });
     }
 
     private void AnswerAdmin()

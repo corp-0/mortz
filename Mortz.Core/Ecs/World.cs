@@ -28,6 +28,7 @@ public sealed class World : IDisposable
     private int _lowestLocal;
     private int _journalStart;
     private bool _applying;
+    private bool _predicting;
     private int _rewindsSinceSweep;
 
     static World()
@@ -232,6 +233,7 @@ public sealed class World : IDisposable
 
     internal void Apply(WorldDelta delta, IMapSource maps)
     {
+        RefuseDuringTrial();
         _applying = true;
         try
         {
@@ -242,12 +244,12 @@ public sealed class World : IDisposable
             _applying = false;
         }
 
-        if (_trials.Count == 0)
-            TrimJournal(JournalMark);
+        TrimJournal(JournalMark);
     }
 
     internal bool ApplyFrame(StateFrame frame)
     {
+        RefuseDuringTrial();
         bool isComplete = true;
         _applying = true;
         try
@@ -263,8 +265,7 @@ public sealed class World : IDisposable
             _applying = false;
         }
 
-        if (_trials.Count == 0)
-            TrimJournal(JournalMark);
+        TrimJournal(JournalMark);
         return isComplete;
     }
 
@@ -535,6 +536,21 @@ public sealed class World : IDisposable
         SweepEmptyArchetypes();
     }
 
+    internal void Predict(Action step)
+    {
+        if (_trials.Count == 0)
+            throw new InvalidOperationException("Prediction runs inside a trial.");
+        _predicting = true;
+        try
+        {
+            step();
+        }
+        finally
+        {
+            _predicting = false;
+        }
+    }
+
     internal WorldTrial BeginTrial()
     {
         _trials.Push(new TrialStart(JournalMark, _highest, CopyDirty(), [.. _absentBefore], [.. _carves],
@@ -551,13 +567,8 @@ public sealed class World : IDisposable
         TrialStart trial = _trials.Pop();
         RewindTo(trial.Mark);
         _highest = trial.Highest;
-        ReleaseDirty();
-        foreach ((EntityId id, HashSet<int> kinds) in trial.Dirty)
-        {
-            _dirty[id] = kinds;
-        }
-
-        _absentBefore.UnionWith(trial.AbsentBefore);
+        if (!IsReplica)
+            RestoreDirty(trial);
         _carves.Clear();
         _carves.AddRange(trial.Carves);
         _isTerrainReset = trial.IsTerrainReset;
@@ -729,7 +740,7 @@ public sealed class World : IDisposable
 
     private void RefuseOnReplica(EntityId? id, ComponentKind? kind)
     {
-        if (!IsReplica || _applying || _trials.Count > 0)
+        if (!IsReplica || _applying || _predicting)
             return;
         if (id is { Value: < 0 })
             return;
@@ -737,6 +748,12 @@ public sealed class World : IDisposable
             return;
         string what = kind?.Name ?? "spawns, despawns and carves";
         throw new InvalidOperationException($"A replica takes {what} from the server only.");
+    }
+
+    private void RefuseDuringTrial()
+    {
+        if (_trials.Count > 0)
+            throw new InvalidOperationException("Server data lands only after the trial is undone.");
     }
 
     private static void RefuseLocal(ComponentKind kind)
@@ -975,6 +992,17 @@ public sealed class World : IDisposable
         _dirty[id] = kinds;
         if (!Exists(id))
             _absentBefore.Add(id);
+    }
+
+    private void RestoreDirty(TrialStart trial)
+    {
+        ReleaseDirty();
+        foreach ((EntityId id, HashSet<int> kinds) in trial.Dirty)
+        {
+            _dirty[id] = kinds;
+        }
+
+        _absentBefore.UnionWith(trial.AbsentBefore);
     }
 
     private void ReleaseDirty()
