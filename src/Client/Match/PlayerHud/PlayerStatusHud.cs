@@ -1,5 +1,5 @@
 using Godot;
-using Mortz.Core.Sim;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Match.PlayerHud;
 
@@ -18,23 +18,27 @@ public partial class PlayerStatusHud : Control
     private int _lastHealth = -1;
     private float _flash;
 
-    /// <summary>Must be called before entering the tree (GameView.Initialize does).</summary>
-    public void Configure(PlayerStats stats)
-    {
-        _shells.Configure(stats.MaxAmmo);
-        _healthBar.Configure(stats.MaxHealth);
-    }
+    private int _maxAmmo = -1;
+    private int _maxHealth = -1;
 
-    public void UpdateFrom(in PlayerState local)
+    public void UpdateFrom(in RenderBody local)
     {
+        if (local.MaxAmmo != _maxAmmo || local.MaxHealth != _maxHealth)
+        {
+            _maxAmmo = local.MaxAmmo;
+            _maxHealth = local.MaxHealth;
+            _shells.Configure(_maxAmmo);
+            _healthBar.Configure(_maxHealth);
+        }
+
         _healthBar.UpdateHealthBar(local.Health);
         _shells.UpdateAmmo(local.Ammo);
         _parry.Present(
-            AbilityState(local.IsAlive, local.ParryTicks > 0, local.ParryCooldown),
-            local.ParryCooldown);
+            AbilityState(local.IsAlive, local.ParryTicks > 0, local.ParryCooldownTicks),
+            local.ParryCooldownTicks);
         _rope.Present(
-            AbilityState(local.IsAlive, local.Rope != RopeMode.NONE, local.RopeCooldown),
-            local.RopeCooldown);
+            AbilityState(local.IsAlive, local.Hook is not null, local.RopeCooldownTicks),
+            local.RopeCooldownTicks);
 
         if (_lastHealth >= 0 && local.Health < _lastHealth)
             _flash = DAMAGE_FLASH_TIME;

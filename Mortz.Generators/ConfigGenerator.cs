@@ -20,6 +20,7 @@ public sealed class ConfigGenerator : IIncrementalGenerator
     private const string TICK_RATE_TYPE = "Mortz.Core.Sim.SimConfig";
     // MatchConfig must expose each [PlayerStat] owner type as a property named after that type.
     private const string MATCH_CONFIG = "global::Mortz.Core.Match.Configuration.MatchConfig";
+    private const string MATCH_CONFIG_SNAPSHOT = "global::Mortz.Core.Match.Configuration.MatchConfigSnapshot";
 
     private static readonly DiagnosticDescriptor _invalidRange = new(
         "MZ3001", "Invalid clamp range",
@@ -679,11 +680,24 @@ public sealed class ConfigGenerator : IIncrementalGenerator
         {
             sb.AppendLine($"    public readonly {StatsFieldType(m)} {StatsFieldName(m)};");
         }
+        foreach (string configType in new[] { MATCH_CONFIG, MATCH_CONFIG_SNAPSHOT })
+        {
+            EmitPlayerStatsResolve(sb, stats, configType);
+        }
         sb.AppendLine();
-        sb.AppendLine($"    public static PlayerStats Resolve({MATCH_CONFIG} cfg) =>");
+        sb.AppendLine("    private static int Ticks(float seconds) =>");
+        sb.AppendLine("        (int)(seconds * global::Mortz.Core.Sim.SimConfig.TICK_RATE);");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitPlayerStatsResolve(StringBuilder sb, FieldModel[] stats, string configType)
+    {
+        sb.AppendLine();
+        sb.AppendLine($"    public static PlayerStats Resolve({configType} cfg) =>");
         sb.AppendLine("        new PlayerStats(cfg);");
         sb.AppendLine();
-        sb.AppendLine($"    private PlayerStats({MATCH_CONFIG} cfg)");
+        sb.AppendLine($"    private PlayerStats({configType} cfg)");
         sb.AppendLine("    {");
         foreach (FieldModel m in stats)
         {
@@ -699,11 +713,6 @@ public sealed class ConfigGenerator : IIncrementalGenerator
             sb.AppendLine($"        {StatsFieldName(m)} = {value};");
         }
         sb.AppendLine("    }");
-        sb.AppendLine();
-        sb.AppendLine("    private static int Ticks(float seconds) =>");
-        sb.AppendLine("        (int)(seconds * global::Mortz.Core.Sim.SimConfig.TICK_RATE);");
-        sb.AppendLine("}");
-        return sb.ToString();
     }
 
     private static string EmitPipeline(FieldModel[] stats)

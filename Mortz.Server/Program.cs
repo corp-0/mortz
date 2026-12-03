@@ -9,8 +9,18 @@ using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSi
 using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
 
 int exitCode;
-using (ServerProcess server = new(commandLine))
+try
+{
+    using ServerProcess server = new(commandLine);
     exitCode = server.Run(() => Volatile.Read(ref stopRequested) != 0);
+}
+catch (Exception exception)
+{
+    ServerLog.For("server").Fatal(exception, "server crashed");
+    ServerLog.Flush();
+    throw;
+}
+
 ServerLog.Flush();
 return exitCode;
 

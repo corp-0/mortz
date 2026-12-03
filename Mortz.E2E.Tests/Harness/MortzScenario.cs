@@ -1,6 +1,5 @@
 using System.Globalization;
 using Mortz.Core.Match.Configuration;
-using Mortz.Core.Sim;
 using Mortz.E2E.Protocol;
 
 namespace Mortz.E2E.Tests.Harness;
@@ -239,8 +238,8 @@ public sealed class MortzScenario : IAsyncDisposable
     /// <summary>
     /// The aim byte that kills the victim from where the server says both
     /// players actually are. Reads authoritative positions and the live
-    /// ruleset, then brute-forces the answer through the real MortarSim, so it
-    /// stays right when the physics changes.
+    /// ruleset, then brute-forces the answer through the server's shell flight,
+    /// so it stays right when the physics changes.
     ///
     /// Terrain is ignored: the arc is assumed clear, which holds on the flat
     /// map. An unreachable target throws rather than returning a bad byte,
@@ -275,20 +274,12 @@ public sealed class MortzScenario : IAsyncDisposable
         return setup;
     }
 
-    /// <summary>The solver reads a PlayerState, so the server's view of one
-    /// player is rebuilt into the shape the sim uses.</summary>
-    private static PlayerState Aiming(ServerStateResponse state, string name, int peerId)
+    private static MortarAimPlayer Aiming(ServerStateResponse state, string name, int peerId)
     {
         E2EServerPlayer player = state.Players.SingleOrDefault(value => value.PeerId == peerId);
         if (player.PeerId != peerId)
             throw new E2EProcessException($"The server does not have '{name}' in the match.");
-        return new PlayerState
-        {
-            PeerId = player.PeerId,
-            Position = player.Position,
-            Velocity = player.Velocity,
-            Health = (byte)player.Health,
-        };
+        return new MortarAimPlayer(player.Position, player.Velocity, player.Health);
     }
 
     public ValueTask DisposeAsync() => TeardownAsync(strict: true);

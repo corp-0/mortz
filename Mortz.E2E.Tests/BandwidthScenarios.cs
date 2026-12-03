@@ -22,11 +22,11 @@ public sealed partial class BandwidthScenarios
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    [GeneratedRegex(@"\[stats\] .*? sent=(\d+)B/(\d+)pk recv=(\d+)B/(\d+)pk snap_app=(\d+)B mortar_app=(\d+)B input_app=(\d+)B(.*)$")]
+    [GeneratedRegex(@"\[stats\] .*? sent=(\d+)B/(\d+)pk recv=(\d+)B/(\d+)pk delta_app=(\d+)B state_app=(\d+)B input_app=(\d+)B(.*)$")]
     private static partial Regex StatsLine();
 
-    [GeneratedRegex(@"terrain sync to (\d+): ""?(\w+)""?, (\d+) B in (\d+) chunk\(s\), (\d+) carve\(s\)")]
-    private static partial Regex TerrainLine();
+    [GeneratedRegex(@"projection to (\d+): (\d+) B in (\d+) frame\(s\), terrain (\w+) (\d+) B")]
+    private static partial Regex ProjectionLine();
 
     [Fact(Explicit = true)]
     public async Task FullServerUnderConstantFireOnTheBiggestMap()
@@ -85,12 +85,14 @@ public sealed partial class BandwidthScenarios
     }
 
     private readonly record struct Second(int Players, long Sent, long Recv, long SentPackets,
-        long RecvPackets, long Snapshot, long Mortar, long Input);
+        long RecvPackets, long Delta, long State, long Input);
+
+    private readonly record struct Projection(int Peer, long Bytes, string TerrainEncoding, long TerrainBytes);
 
     private static string Report(string[] serverLog)
     {
         List<Second> seconds = [];
-        List<(int Peer, string Encoding, long Bytes, int Carves)> terrain = [];
+        List<Projection> projections = [];
         foreach (string line in serverLog)
         {
             if (StatsLine().Match(line) is { Success: true } s)
@@ -99,10 +101,10 @@ public sealed partial class BandwidthScenarios
                 seconds.Add(new Second(players, Long(s, 1), Long(s, 3), Long(s, 2), Long(s, 4),
                     Long(s, 5), Long(s, 6), Long(s, 7)));
             }
-            else if (TerrainLine().Match(line) is { Success: true } t)
+            else if (ProjectionLine().Match(line) is { Success: true } p)
             {
-                terrain.Add((int.Parse(t.Groups[1].Value, CultureInfo.InvariantCulture), t.Groups[2].Value,
-                    Long(t, 3), int.Parse(t.Groups[5].Value, CultureInfo.InvariantCulture)));
+                projections.Add(new Projection(int.Parse(p.Groups[1].Value, CultureInfo.InvariantCulture),
+                    Long(p, 2), p.Groups[4].Value, Long(p, 5)));
             }
         }
         // GNS rates take a few seconds to settle after connecting.
@@ -116,13 +118,14 @@ public sealed partial class BandwidthScenarios
         Row(text, "per player download", steady.Select(s => (double)s.Sent / s.Players));
         Row(text, "per player upload", steady.Select(s => (double)s.Recv / s.Players));
         Row(text, "per player download packets/s", steady.Select(s => (double)s.SentPackets / s.Players), unit: "");
-        Row(text, "snapshot payload (all players)", steady.Select(s => (double)s.Snapshot));
-        Row(text, "mortar payload (all players)", steady.Select(s => (double)s.Mortar));
+        Row(text, "delta payload (all players)", steady.Select(s => (double)s.Delta));
+        Row(text, "state payload (all players)", steady.Select(s => (double)s.State));
         double perPlayerPerHour = steady.Average(s => (double)(s.Sent + s.Recv) / s.Players) * 3600 / 1_000_000;
         text.AppendLine(CultureInfo.InvariantCulture, $"per player, both directions: {perPlayerPerHour:F1} MB/hour on average");
-        foreach ((int peer, string encoding, long bytes, int carves) in terrain)
+        foreach (Projection projection in projections)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"terrain sync to peer {peer}: {bytes / 1024.0:F1} KB ({encoding}, {carves} carves)");
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"projection to peer {projection.Peer}: {projection.Bytes / 1024.0:F1} KB, terrain {projection.TerrainBytes / 1024.0:F1} KB ({projection.TerrainEncoding})");
         }
 
         return text.ToString();

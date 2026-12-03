@@ -1,9 +1,10 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Setup;
+using Mortz.Client.Session;
 using Mortz.Client.Ui;
-using Mortz.Core.Features;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Extensions;
 
 namespace Mortz.Client.Menus;
@@ -15,20 +16,25 @@ public partial class RosterHost : ViewVariantHost<RosterLayout>
     [Export] private PackedScene _single = null!;
     [Export] private PackedScene _teamColumns = null!;
 
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private MatchSetup Setup => Scope.Feature<MatchSetup>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
     public override void _Notification(int what) => this.Notify(what);
 
     public void OnResolved()
     {
-        this.Subscribe(() => Setup.TeamsChanged += Refresh, () => Setup.TeamsChanged -= Refresh);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
         Refresh();
     }
 
-    protected override RosterLayout CurrentKey() =>
-        Setup.Config.Rules.Teams ? RosterLayout.TEAM_COLUMNS : RosterLayout.SINGLE;
+    protected override RosterLayout CurrentKey()
+    {
+        bool hasTeams = Session.World.FindSingle<Core.Components.Session>()?.Entity.Find<ModeRulesSetting>()?.Value.Teams
+                        == true;
+        return hasTeams ? RosterLayout.TEAM_COLUMNS : RosterLayout.SINGLE;
+    }
 
     protected override PackedScene SceneFor(RosterLayout key) =>
         key == RosterLayout.TEAM_COLUMNS ? _teamColumns : _single;
+
+    private void OnWorldChanged(Dirty changed) => Refresh();
 }

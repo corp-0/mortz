@@ -6,7 +6,7 @@ public static class NetAbusePolicy
     /// Reliable-message buckets charge one token per packet plus one per 4 KiB,
     /// preventing a burst allowance from multiplying into a large byte burst.
     /// </summary>
-    public static double EnvelopeCost(int payloadBytes)
+    public static double MessageCost(int payloadBytes)
     {
         if (payloadBytes < 0)
             return double.PositiveInfinity;

@@ -1,6 +1,5 @@
 using Mortz.Core.Sim;
 using Mortz.Core.Terrain;
-using Mortz.Protocol.Terrain;
 using Xunit;
 
 namespace Mortz.Runtime.Tests.Core.Terrain;

@@ -1,4 +1,5 @@
-using Mortz.Protocol.Net.Roster;
+using Mortz.Core.Components;
+using Mortz.Core.Identity;
 
 namespace Mortz.Protocol.Net.Admission;
 
@@ -25,7 +26,9 @@ public static class AdmissionWire
         w.Write(hello.SchemaHash);
         w.Write(hello.Name);
         w.Write(hello.Steam);
-        PlayerAppearance.WriteTo(w, hello.Appearance);
+        w.Write(hello.Appearance.Helmet);
+        w.Write(hello.Appearance.Body);
+        w.Write((byte)hello.Appearance.ArmorColor);
     });
 
     public static byte[] Encode(SteamProof proof) => Write(Type.PROOF, w =>
@@ -46,6 +49,7 @@ public static class AdmissionWire
     {
         w.Write(accepted.Attempt);
         w.Write((int)accepted.Mode);
+        w.Write(accepted.Player);
     });
 
     public static byte[] Encode(AdmissionRejected rejected) => Write(Type.REJECTED, w =>
@@ -74,16 +78,18 @@ public static class AdmissionWire
             r.BaseStream.Seek(0, SeekOrigin.End);
             return new AdmissionHello(version, 0, "", false);
         }
-        return new AdmissionHello(version, r.ReadUInt64(), NetIo.ReadString(r), r.ReadBoolean(),
-            PlayerAppearance.ReadFrom(r));
+        return new AdmissionHello(version, r.ReadUInt64(), NetIo.ReadString(r), r.ReadBoolean(), ReadAppearance(r));
     }
+
+    private static Appearance ReadAppearance(BinaryReader r) =>
+        new(r.ReadByte(), r.ReadByte(), (ArmorColor)r.ReadByte());
 
     /// <summary>Server-to-client frames: offer, accepted, rejected or <see cref="PeerAssigned"/>.
     /// Null for anything else, including malformed input.</summary>
     public static object? DecodeFromServer(ReadOnlySpan<byte> frame) => Read(frame, (type, r) => type switch
     {
         Type.OFFER => new AdmissionOffer(r.ReadInt32(), (AdmissionMode)r.ReadInt32(), r.ReadUInt64()),
-        Type.ACCEPTED => new AdmissionAccepted(r.ReadInt32(), (AdmissionMode)r.ReadInt32()),
+        Type.ACCEPTED => new AdmissionAccepted(r.ReadInt32(), (AdmissionMode)r.ReadInt32(), r.ReadInt32()),
         Type.REJECTED => new AdmissionRejected(r.ReadInt32(), (AdmissionRejection)r.ReadInt32()),
         Type.PEER_ASSIGNED => new PeerAssigned(r.ReadInt32()),
         _ => null,

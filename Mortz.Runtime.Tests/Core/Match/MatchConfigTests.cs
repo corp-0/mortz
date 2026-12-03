@@ -2,7 +2,6 @@ using System.Reflection;
 using Mortz.Core.Match.Configuration;
 using Mortz.Core.Sim;
 using Mortz.Core.Ui;
-using Mortz.Server.Settings;
 using Xunit;
 using ModeRules = Mortz.Core.Match.Configuration.ModeRules;
 using Physics = Mortz.Core.Match.Configuration.Physics;

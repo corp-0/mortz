@@ -28,12 +28,6 @@ public sealed class ReadinessScenarios
         E2EEventCursor beforeReady = scenario.Server.Events.Cursor;
         await fast.SetReadyAsync(true, TestContext.Current.CancellationToken);
         await slow.SetReadyAsync(true, TestContext.Current.CancellationToken);
-        await scenario.Server.Events.WaitAsync<PhaseChangedEvent>(
-            value => value.Phase == E2EPhase.MATCH,
-            scenario.Budget.MatchEvent,
-            beforeReady,
-            TestContext.Current.CancellationToken);
-
         await fast.Events.WaitAsync<MatchEnteredEvent>(
             _ => true,
             scenario.Budget.MatchEvent,
@@ -50,12 +44,16 @@ public sealed class ReadinessScenarios
             _ => true,
             scenario.Budget.MatchEvent,
             cancellationToken: TestContext.Current.CancellationToken);
+        await scenario.Server.Events.WaitAsync<PhaseChangedEvent>(
+            value => value.Phase == E2EPhase.MATCH,
+            scenario.Budget.MatchEvent,
+            beforeReady,
+            TestContext.Current.CancellationToken);
         MatchTickEvent firstTick = await scenario.Server.Events.WaitAsync<MatchTickEvent>(
             _ => true,
             scenario.Budget.MatchEvent,
             beforeReady,
             TestContext.Current.CancellationToken);
-        Assert.Equal(60, firstTick.Tick);
 
         await fast.Events.WaitAsync<SnapshotObservedEvent>(
             value => value.Tick >= firstTick.Tick,

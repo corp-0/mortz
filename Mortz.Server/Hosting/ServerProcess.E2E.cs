@@ -2,6 +2,7 @@
 using System.Globalization;
 using Mortz.E2E.Protocol;
 using Mortz.Server.Diagnostics;
+using Mortz.Server.Host;
 
 namespace Mortz.Server.Hosting;
 
@@ -13,7 +14,7 @@ public sealed partial class ServerProcess
     private const double MAX_TIMESCALE = 4;
 
     private E2EDispatcher? _testDispatcher;
-    private ServerE2EHandler? _testHandler;
+    private HostE2EHandler? _testHandler;
 
     partial void ConfigureE2E(ref double timescale, ref bool loopbackOnly)
     {
@@ -27,15 +28,14 @@ public sealed partial class ServerProcess
             ServerLog.For("e2e").Error(exception, "{Message}", message));
     }
 
-    partial void AttachE2E(List<object> diagnostics, ref IMatchControl control)
+    partial void AttachE2E(ServerHost host)
     {
         if (_testDispatcher == null)
             return;
-        E2EMatchControl matchControl = new();
-        _testHandler = new ServerE2EHandler(matchControl) { Events = { Responder = _testDispatcher.Responder } };
+        _testHandler = new HostE2EHandler { Responder = _testDispatcher.Responder };
+        host.BeforeStep = _testHandler.BeforeStep;
+        host.AfterStep = _testHandler.AfterStep;
         _testDispatcher.Attach(_testHandler);
-        diagnostics.Add(_testHandler.Events);
-        control = matchControl;
     }
 
     partial void NotifyE2EListening(int gamePort, int queryPort) =>

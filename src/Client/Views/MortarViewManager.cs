@@ -2,7 +2,6 @@ using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
 using Mortz.Core.Sim;
 
 namespace Mortz.Client.Views;
@@ -20,11 +19,6 @@ public partial class MortarViewManager : Node2D
     private readonly Dictionary<PresentedMortarKey, MortarView> _views = new();
     private readonly HashSet<PresentedMortarKey> _seen = new();
     private MatchRenderMode? _mode;
-
-    public static bool ShouldRenderAuthoritative(in RenderMortar mortar, int localId,
-        IReadOnlySet<int> predictedSeqs, IReadOnlySet<int> completedSeqs) =>
-        LiveMatchFrameBuilder.ShouldRenderAuthoritative(
-            mortar, localId, predictedSeqs, completedSeqs);
 
     public void Apply(IReadOnlyList<PresentedMortar> mortars, MatchRenderMode mode)
     {

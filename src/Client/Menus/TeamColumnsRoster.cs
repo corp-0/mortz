@@ -1,17 +1,13 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Net;
-using Mortz.Client.Players;
-using Mortz.Client.Setup;
-using Mortz.Client.Stats;
+using Mortz.Client.Session;
 using Mortz.Client.Ui;
-using Mortz.Core.Features;
+using Mortz.Core.Commands;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Teams;
 using Mortz.Extensions;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Lobby;
-using Mortz.Protocol.Net.Roster;
 
 namespace Mortz.Client.Menus;
 
@@ -27,19 +23,14 @@ public partial class TeamColumnsRoster : ScrollContainer
     [Export] private VBoxContainer _team1Slots = null!;
     [Export] private VBoxContainer _team2Slots = null!;
     [Export] private VBoxContainer _unassigned = null!;
+    [Export] private PackedScene _slotScene = null!;
+    [Export] private PackedScene _joinSlotScene = null!;
 
-    [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientPlayers Players => Scope.Feature<ClientPlayers>();
-    private MatchSetup Setup => Scope.Feature<MatchSetup>();
-    private Pings Pings => Scope.Feature<Pings>();
-    private SessionWins Wins => Scope.Feature<SessionWins>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
-    [Dependency]
-    private INetwork Network => this.DependOn<INetwork>();
-
-    [Dependency]
-    private IClientSender Sender => this.DependOn<IClientSender>();
+    private readonly Dictionary<EntityId, TeamPlayerSlot> _slots = [];
+    private readonly List<Button> _team1Joins = [];
+    private readonly List<Button> _team2Joins = [];
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -51,78 +42,138 @@ public partial class TeamColumnsRoster : ScrollContainer
 
     public void OnResolved()
     {
-        this.Subscribe(() => Players.Changed += Render, () => Players.Changed -= Render);
-        this.Subscribe(() => Setup.SwapOffersChanged += Render, () => Setup.SwapOffersChanged -= Render);
-        this.Subscribe(() => Pings.Changed += Render, () => Pings.Changed -= Render);
-        this.Subscribe(() => Wins.Changed += Render, () => Wins.Changed -= Render);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
         Render();
     }
 
-    // Frees immediately so same-frame re-renders never stack dying slots.
+    private void OnWorldChanged(Dirty changed) => Render();
+
     private void Render()
     {
         if (!IsInsideTree())
             return;
-        VBoxContainer[] columns = [_team1Slots, _team2Slots, _unassigned];
-        foreach (VBoxContainer column in columns)
+        IReadOnlyList<(Entity Entity, PlayerName A)> players = Session.World.Query<PlayerName>();
+        RemoveDepartedSlots(players);
+        Entity? local = Session.Player;
+        Team? localTeam = local is { } self ? TeamOf(self) : null;
+        Dictionary<VBoxContainer, int> filled = new()
         {
-            foreach (Node child in column.GetChildren())
-            {
-                child.Free();
-            }
-        }
-        int localId = Network.LocalPeerId;
-        Team? localTeam = Players.Find(localId)?.Team;
-        foreach (ClientPlayer player in Players)
-        {
-            VBoxContainer column = player.Team switch
-            {
-                Team.BLUE => _team1Slots,
-                Team.RED => _team2Slots,
-                _ => _unassigned,
-            };
-            bool acrossTheDivide = localTeam != null && player.Team != null &&
-                                   player.Team != localTeam;
-            column.AddChild(RosterSlots.BuildSlot(
-                player, Wins.Of(player), Pings.Of(player), localId,
-                acrossTheDivide ? SwapButton(player.PeerId, localId) : null,
-                compact: true));
-        }
-
-        int capacity = TeamRules.SlotsPerTeam(Players.Count);
-        AddEmptySlots(_team1Slots, Team.BLUE, capacity, localTeam);
-        AddEmptySlots(_team2Slots, Team.RED, capacity, localTeam);
-    }
-
-    /// <summary>Offer, cancel, or accept a trade with this opponent, all with one
-    /// message (mutual offers execute the swap).</summary>
-    private Button SwapButton(int peerId, int localId)
-    {
-        bool outgoing = Setup.SwapOffers.Contains(new SwapOffer(localId, peerId));
-        bool incoming = Setup.SwapOffers.Contains(new SwapOffer(peerId, localId));
-        string text = "SWAP";
-        if (outgoing)
-            text = "CANCEL";
-        else if (incoming)
-            text = "ACCEPT";
-        Button button = new()
-        {
-            Text = text,
-            CustomMinimumSize = new Vector2(84, 0),
+            [_team1Slots] = 0,
+            [_team2Slots] = 0,
+            [_unassigned] = 0,
         };
-        if (incoming)
-            button.Modulate = new Color("86efac"); // the READY accent
-        button.Pressed += () => new TeamSwapRequestMsg(peerId).SendToServer(Sender);
-        return button;
+        foreach ((Entity player, _) in players)
+        {
+            Team? team = TeamOf(player);
+            bool isAcrossTheDivide = localTeam != null && team != null && team != localTeam;
+            TeamPlayerSlot slot = GetOrAddSlot(player.Id);
+            slot.Bind(player, local, isAcrossTheDivide);
+            VBoxContainer column = ColumnFor(team);
+            int index = filled[column];
+            PlaceInColumn(slot, column, index);
+            filled[column] = index + 1;
+        }
+
+        int capacity = TeamRules.SlotsPerTeam(players.Count);
+        SyncJoinSlots(_team1Joins, _team1Slots, Team.BLUE, filled[_team1Slots], capacity, localTeam);
+        SyncJoinSlots(_team2Joins, _team2Slots, Team.RED, filled[_team2Slots], capacity, localTeam);
     }
 
-    private void AddEmptySlots(VBoxContainer column, Team team, int capacity,
+    private void RemoveDepartedSlots(IReadOnlyList<(Entity Entity, PlayerName A)> players)
+    {
+        HashSet<EntityId> present = [];
+        foreach ((Entity player, _) in players)
+        {
+            present.Add(player.Id);
+        }
+
+        foreach ((EntityId id, TeamPlayerSlot slot) in _slots.ToArray())
+        {
+            if (present.Contains(id))
+                continue;
+            _slots.Remove(id);
+            slot.GetParent()?.RemoveChild(slot);
+            slot.QueueFree();
+        }
+    }
+
+    private TeamPlayerSlot GetOrAddSlot(EntityId id)
+    {
+        if (_slots.TryGetValue(id, out TeamPlayerSlot? slot))
+            return slot;
+        slot = _slotScene.Instantiate<TeamPlayerSlot>();
+        slot.SwapPressed += () => Session.Send(new OfferSwap(id));
+        _slots.Add(id, slot);
+        return slot;
+    }
+
+    private static void PlaceInColumn(Control slot, VBoxContainer column, int index)
+    {
+        Node? parent = slot.GetParent();
+        if (parent != column)
+        {
+            parent?.RemoveChild(slot);
+            column.AddChild(slot);
+        }
+
+        column.MoveChild(slot, index);
+    }
+
+    private void SyncJoinSlots(List<Button> joins, VBoxContainer column, Team team, int filled, int capacity,
         Team? localTeam)
     {
-        for (int filled = column.GetChildCount(); filled < capacity; filled++)
+        int wanted = 0;
+        if (FindTeam(team) is not null)
+            wanted = Math.Max(0, capacity - filled);
+        while (joins.Count < wanted)
         {
-            column.AddChild(RosterSlots.BuildEmptySlot(localTeam != team,
-                () => new TeamJoinRequestMsg(TeamWire.ToByte(team)).SendToServer(Sender)));
+            Button join = _joinSlotScene.Instantiate<Button>();
+            join.Pressed += () => RequestJoin(team);
+            column.AddChild(join);
+            joins.Add(join);
+        }
+
+        while (joins.Count > wanted)
+        {
+            Button surplus = joins[^1];
+            joins.RemoveAt(joins.Count - 1);
+            column.RemoveChild(surplus);
+            surplus.QueueFree();
+        }
+
+        for (int i = 0; i < joins.Count; i++)
+        {
+            joins[i].Disabled = localTeam == team;
+            column.MoveChild(joins[i], filled + i);
         }
     }
+
+    private void RequestJoin(Team team)
+    {
+        if (FindTeam(team) is not { } side)
+            return;
+        Session.Send(new JoinTeam(side.Id));
+    }
+
+    private VBoxContainer ColumnFor(Team? team)
+    {
+        if (team == Team.BLUE)
+            return _team1Slots;
+        if (team == Team.RED)
+            return _team2Slots;
+        return _unassigned;
+    }
+
+    private Entity? FindTeam(Team team)
+    {
+        foreach ((Entity side, TeamSide value) in Session.World.Query<TeamSide>())
+        {
+            if (value.Value == team)
+                return side;
+        }
+
+        return null;
+    }
+
+    private static Team? TeamOf(Entity player) => player.FindTarget<Squad>()?.Find<TeamSide>()?.Value;
 }

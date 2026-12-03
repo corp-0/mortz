@@ -54,6 +54,7 @@ public sealed unsafe class GnsLibrary
     internal readonly delegate* unmanaged<nint, uint, byte> DestroyPollGroup;
     internal readonly delegate* unmanaged<nint, uint, uint, byte> SetConnectionPollGroup;
     internal readonly delegate* unmanaged<nint, uint, byte*, int, void*, int> GetConnectionRealTimeStatus;
+    internal readonly delegate* unmanaged<nint, uint, byte*, byte> GetConnectionInfo;
     internal readonly delegate* unmanaged<nint, uint, byte*, byte> GetListenSocketAddress;
     internal readonly delegate* unmanaged<nint, void> RunCallbacks;
     internal readonly delegate* unmanaged<nint, int, int, nint, int, void*, byte> SetConfigValue;
@@ -109,6 +110,7 @@ public sealed unsafe class GnsLibrary
         DestroyPollGroup = (delegate* unmanaged<nint, uint, byte>)Fn(PREFIX + "DestroyPollGroup");
         SetConnectionPollGroup = (delegate* unmanaged<nint, uint, uint, byte>)Fn(PREFIX + "SetConnectionPollGroup");
         GetConnectionRealTimeStatus = (delegate* unmanaged<nint, uint, byte*, int, void*, int>)Fn(PREFIX + "GetConnectionRealTimeStatus");
+        GetConnectionInfo = (delegate* unmanaged<nint, uint, byte*, byte>)Fn(PREFIX + "GetConnectionInfo");
         GetListenSocketAddress = (delegate* unmanaged<nint, uint, byte*, byte>)Fn(PREFIX + "GetListenSocketAddress");
         RunCallbacks = (delegate* unmanaged<nint, void>)Fn(PREFIX + "RunCallbacks");
         SetConfigValue = (delegate* unmanaged<nint, int, int, nint, int, void*, byte>)Fn("SteamAPI_ISteamNetworkingUtils_SetConfigValue");

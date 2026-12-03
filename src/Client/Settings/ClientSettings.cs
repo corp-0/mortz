@@ -1,8 +1,9 @@
 using Mortz.Client.Logging;
 using Mortz.Client.Servers;
 using Mortz.Content;
+using Mortz.Core.Components;
+using Mortz.Core.Identity;
 using Mortz.Protocol.Net.Names;
-using Mortz.Protocol.Net.Roster;
 using Serilog;
 
 namespace Mortz.Client.Settings;
@@ -17,14 +18,15 @@ public sealed class ClientSettings(string userDataDirectory)
     private readonly string _path = Path.Combine(userDataDirectory, FILE_NAME);
 
     public string PlayerName { get; set; } = "";
-    public PlayerAppearance? SelectedAppearance { get; set; }
+    public Appearance? SelectedAppearance { get; set; }
     public List<FavoriteServer> Favorites { get; private set; } = [];
 
     public bool HasIdentity =>
-        PlayerNameSanitizer.Sanitize(PlayerName).Length > 0 && SelectedAppearance?.IsValid() == true;
+        PlayerNameSanitizer.Sanitize(PlayerName).Length > 0 &&
+        SelectedAppearance is { } selected && AppearanceLimits.Allows(selected);
 
-    public PlayerAppearance Appearance =>
-        SelectedAppearance is PlayerAppearance selected && selected.IsValid() ? selected : default;
+    public Appearance Appearance =>
+        SelectedAppearance is { } selected && AppearanceLimits.Allows(selected) ? selected : default;
 
     public ClientSettings() : this(MortzUserData.Resolve()) { }
 
@@ -70,10 +72,10 @@ public sealed class ClientSettings(string userDataDirectory)
         }
     }
 
-    public void SetIdentity(string name, PlayerAppearance appearance)
+    public void SetIdentity(string name, Appearance appearance)
     {
         PlayerName = PlayerNameSanitizer.Sanitize(name);
-        SelectedAppearance = appearance.IsValid() ? appearance : null;
+        SelectedAppearance = AppearanceLimits.Allows(appearance) ? appearance : null;
         Save();
     }
 
@@ -106,18 +108,18 @@ public sealed class ClientSettings(string userDataDirectory)
         Favorites = [.. Favorites],
     });
 
-    private static PlayerAppearance? ReadAppearance(ProfileAppearance? saved)
+    private static Appearance? ReadAppearance(ProfileAppearance? saved)
     {
         if (saved == null)
             return null;
         if (!IsByte(saved.Helmet) || !IsByte(saved.Body) || !IsByte(saved.ArmorColor))
             return null;
-        return new PlayerAppearance((byte)saved.Helmet, (byte)saved.Body, (ArmorColor)saved.ArmorColor);
+        return new Appearance((byte)saved.Helmet, (byte)saved.Body, (ArmorColor)saved.ArmorColor);
     }
 
-    private static ProfileAppearance? WriteAppearance(PlayerAppearance? appearance)
+    private static ProfileAppearance? WriteAppearance(Appearance? appearance)
     {
-        if (appearance is not PlayerAppearance chosen)
+        if (appearance is not Appearance chosen)
             return null;
         return new ProfileAppearance
         {

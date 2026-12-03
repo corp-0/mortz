@@ -14,8 +14,8 @@ public sealed class ServerConfig
 
     public const string DEFAULT_NAME = "Mortz Server";
 
-    /// <summary>Players who send /admin with this password get live control
-    /// over the server settings in the lobby. Empty = no admin access.</summary>
+    /// <summary>Players who run admin with this password in the console get live
+    /// control over the server settings. Empty = no admin access.</summary>
     public string AdminPassword { get; set; } = "";
 
     public string Name { get; set; } = DEFAULT_NAME;

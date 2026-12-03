@@ -62,11 +62,6 @@ public sealed class MapZone(
     public ZoneShape Shape { get; } = shape;
     public StatsModifier? Effects { get; } = effects;
 
-    public bool ContainsPlayer(in PlayerState player)
-    {
-        return Shape.Contains(player.BodyCenter);
-    }
-
     public bool HasTag(string tag)
     {
         foreach (string candidate in Tags)

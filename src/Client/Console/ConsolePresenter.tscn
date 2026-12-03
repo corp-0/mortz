@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/Client/Console/ConsolePresenter.cs" id="1_presenter"]
+[ext_resource type="PackedScene" path="res://src/Client/Console/ConsoleView.tscn" id="2_view"]
+
+[node name="ConsolePresenter" type="Control" node_paths=PackedStringArray("_view")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_presenter")
+_view = NodePath("ConsoleView")
+
+[node name="ConsoleView" parent="." instance=ExtResource("2_view")]
+layout_mode = 1

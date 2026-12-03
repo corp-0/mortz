@@ -1,4 +1,4 @@
-using Mortz.Protocol.Net.Roster;
+using Mortz.Core.Components;
 
 namespace Mortz.Protocol.Net.Admission;
 
@@ -26,9 +26,9 @@ public enum AdmissionRejection
 }
 
 public readonly record struct AdmissionHello(int ProtocolVersion, ulong SchemaHash, string Name, bool Steam,
-    PlayerAppearance Appearance = default);
+    Appearance Appearance = default);
 public readonly record struct AdmissionOffer(int Attempt, AdmissionMode Mode, ulong ServerAccountId);
-public readonly record struct AdmissionAccepted(int Attempt, AdmissionMode Mode);
+public readonly record struct AdmissionAccepted(int Attempt, AdmissionMode Mode, int Player = 0);
 public readonly record struct AdmissionRejected(int Attempt, AdmissionRejection Reason);
 
 // Keep proof bytes out of generated record diagnostics.

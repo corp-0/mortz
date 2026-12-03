@@ -2,42 +2,19 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Logging;
 using Mortz.Client.Match;
-using Mortz.Core.Match.Scoring;
-using Mortz.Core.Match.Teams;
-using Mortz.Core.Replication;
-using Mortz.Core.Sim;
-using Mortz.Extensions;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Match;
-using Serilog;
 
 namespace Mortz.Client.E2E;
 
-/// <summary>
-/// Hands the live match to the client root's bridge and logs a heartbeat and
-/// score echoes for artifact logs. Tests assert on the protocol, not this text.
-/// </summary>
 [Meta(typeof(IAutoNode))]
-public partial class E2EMatchProbe : Node,
-    IHandle<EliminationMsg>,
-    IHandle<MatchEndMsg>
+public partial class E2EMatchProbe : Node
 {
-    private static readonly ILogger _log = MortzLog.For("client");
-
     private GameView _gameView = null!;
     private LocalPlayerController _localPlayer = null!;
+    private bool _isAttached;
 
     [Dependency]
     private IE2EClientBridge Bridge => this.DependOn<IE2EClientBridge>();
-
-    [Dependency]
-    private NetRouter Router => this.DependOn<NetRouter>();
-
-    private NetRouter? _routed;
-
-    private int _lastLoggedSecond = -1;
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -50,60 +27,16 @@ public partial class E2EMatchProbe : Node,
 
     public void OnResolved()
     {
-        this.Subscribe(() => _gameView.SnapshotApplied += LogHeartbeat,
-            () => _gameView.SnapshotApplied -= LogHeartbeat);
-        _routed = Router;
-        _routed.Add(this);
+        _isAttached = true;
         Bridge.AttachMatch(_gameView, _localPlayer);
     }
 
     public void OnExitTree()
     {
-        if (_routed == null)
+        if (!_isAttached)
             return;
-        _routed.Remove(this);
-        _routed = null;
+        _isAttached = false;
         Bridge.DetachMatch();
-    }
-
-    public void Handle(in EliminationMsg m)
-    {
-        bool suicide = m.Flags.HasFlag(EliminationFlags.SUICIDE);
-        if (suicide)
-        {
-            _log.Information("score: {VictimId} suicides ({Kills} kills, {Deaths} deaths)",
-                m.VictimId, m.KillerKills, m.VictimDeaths);
-        }
-        else
-        {
-            _log.Information("score: {KillerId} killed {VictimId} ({Kills} kills), " +
-                             "teams {BlueKills}-{RedKills}",
-                m.KillerId, m.VictimId, m.KillerKills, m.BlueKills, m.RedKills);
-        }
-    }
-
-    public void Handle(in MatchEndMsg message)
-    {
-        if (!MatchProtocol.TryDecode(message, out Victor? winner))
-            return;
-        string who = winner switch
-        {
-            Victor.Team team => Teams.Name(team.Value),
-            Victor.Player player => $"player {player.PeerId}",
-            _ => "nobody",
-        };
-        _log.Information("match over: {Winner} wins", who);
-    }
-
-    /// <summary>Heartbeat log for headless verification, once per sim-second.</summary>
-    private void LogHeartbeat(Snapshot snapshot)
-    {
-        int second = snapshot.Tick / SimConfig.TICK_RATE;
-        if (second == _lastLoggedSecond)
-            return;
-        _lastLoggedSecond = second;
-        _log.Information("snapshot tick {Tick}, {Players} player(s)", snapshot.Tick,
-            snapshot.Players.Length);
     }
 }
 #endif

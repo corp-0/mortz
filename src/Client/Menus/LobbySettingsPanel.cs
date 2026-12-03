@@ -1,15 +1,15 @@
+using System.Collections.Immutable;
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Admin;
 using Mortz.Client.Content;
-using Mortz.Client.Setup;
+using Mortz.Client.Session;
 using Mortz.Client.Ui;
-using Mortz.Core.Features;
+using Mortz.Core.Commands;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Configuration;
 using Mortz.Extensions;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Lobby;
 
 namespace Mortz.Client.Menus;
 
@@ -31,16 +31,14 @@ public partial class LobbySettingsPanel : PanelContainer
     private readonly List<string> _modeIds = [];
     private MatchConfig _config = new();
     private bool _applyingState;
-    // UpdateEditing also runs before Setup resolves.
-    private LobbySelection? _selection;
+    private Selection? _selection;
     private string _previewMapId = "";
     private string _previewMapHash = "";
+    private bool _wasAdmin;
 
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientAdmin Admin => Scope.Feature<ClientAdmin>();
-    private MatchSetup Setup => Scope.Feature<MatchSetup>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
-    [Dependency] private IClientSender Sender => this.DependOn<IClientSender>();
+    private bool IsAdmin => Session.Admin.IsAdmin && Session.Player?.Has<Core.Components.Admin>() == true;
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -67,11 +65,8 @@ public partial class LobbySettingsPanel : PanelContainer
 
     public void OnResolved()
     {
-        this.Subscribe(() => Setup.SettingsChanged += OnSetupChanged,
-            () => Setup.SettingsChanged -= OnSetupChanged);
-        this.Subscribe(() => Admin.AdminChanged += OnAdminChanged,
-            () => Admin.AdminChanged -= OnAdminChanged);
-        OnSetupChanged();
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
+        OnWorldChanged(null);
     }
 
     public void OnExitTree()
@@ -80,21 +75,20 @@ public partial class LobbySettingsPanel : PanelContainer
         _modePicker.ItemSelected -= OnModeSelected;
     }
 
-    private void OnSetupChanged()
+    private void OnWorldChanged(Dirty? changed)
     {
-        _selection = Setup.Selection;
-        if (Setup.SettingsError is { } error)
-        {
-            _mapStatus.Text = error;
+        if (ReadSelection() is not { } selection)
             return;
-        }
-        if (_selection is not { } selection)
+        if (IsAdmin != _wasAdmin)
         {
-            UpdateEditing(Admin.IsAdmin);
-            return;
+            _wasAdmin = IsAdmin;
+            UpdateEditing(_wasAdmin);
         }
 
-        _config = Setup.CopyConfig();
+        if (selection == _selection)
+            return;
+        _selection = selection;
+        _config = selection.Config.ToMutable();
         ApplyMapOptions(selection);
         ApplyModeOptions(selection);
         _rulesSheet.UpdateModel(_config.Rules);
@@ -103,17 +97,44 @@ public partial class LobbySettingsPanel : PanelContainer
         _respawnRulesSheet.UpdateModel(_config.Rules.Respawn);
         _physicsSheet.UpdateModel(_config.Physics);
         _combatSheet.UpdateModel(_config.Combat);
-        UpdateEditing(Admin.IsAdmin);
+        UpdateEditing(IsAdmin);
         UpdatePreview(selection);
     }
 
-    private void ApplyMapOptions(LobbySelection selection)
+    private Selection? ReadSelection()
+    {
+        World world = Session.World;
+        if (world.FindSingle<Core.Components.Session>() is not (Entity session, _))
+            return null;
+        MatchConfigSnapshot config = new(session.Get<ModeRulesSetting>().Value, session.Get<PhysicsSetting>().Value,
+            session.Get<CombatSetting>().Value);
+        MapChoice map = session.Get<MapChoice>();
+        List<(string Id, string Name)> maps = [];
+        foreach ((Entity _, MapOption option) in world.Query<MapOption>())
+        {
+            maps.Add((option.Id, option.Name));
+        }
+
+        List<(string Id, string Name)> modes = [];
+        List<string> matching = [];
+        foreach ((Entity _, ModeOption option, ModeRulesSetting rules) in world.Query<ModeOption, ModeRulesSetting>())
+        {
+            modes.Add((option.Id, option.Name));
+            if (GameModes.IsSameMode(rules.Value, config.Rules))
+                matching.Add(option.Id);
+        }
+
+        string? modeId = matching.Count == 1 ? matching[0] : null;
+        return new Selection(config, map.Id, map.Hash, modeId, [.. maps], [.. modes]);
+    }
+
+    private void ApplyMapOptions(Selection selection)
     {
         _applyingState = true;
         _mapPicker.Clear();
         _mapIds.Clear();
         int selected = -1;
-        foreach (ContentOption option in selection.Maps.Options)
+        foreach ((string Id, string Name) option in selection.Maps)
         {
             if (option.Id == selection.MapId)
                 selected = _mapIds.Count;
@@ -127,13 +148,13 @@ public partial class LobbySettingsPanel : PanelContainer
 
     /// <summary>A null mode means no official mode matches the config, which is
     /// what the disabled Custom item is for.</summary>
-    private void ApplyModeOptions(LobbySelection selection)
+    private void ApplyModeOptions(Selection selection)
     {
         _applyingState = true;
         _modePicker.Clear();
         _modeIds.Clear();
         int selected = -1;
-        foreach (ContentOption option in selection.Modes.Options)
+        foreach ((string Id, string Name) option in selection.Modes)
         {
             if (option.Id == selection.ModeId)
                 selected = _modeIds.Count;
@@ -152,31 +173,18 @@ public partial class LobbySettingsPanel : PanelContainer
 
     private void OnModeSelected(long index)
     {
-        if (_applyingState || !Admin.IsAdmin || index < 0)
+        if (_applyingState || !IsAdmin || index < 0)
             return;
         if (index >= _modeIds.Count)
             return;
-        string modeId = _modeIds[(int)index];
-        if (Admin.TrySignAdminAction(SetLobbyModeAction.ACTION,
-                SetLobbyModeAction.SignablePayload(modeId),
-                out ulong sequence, out byte[] tag))
-        {
-            new LobbyModeUpdateMsg(modeId, sequence, tag).SendToServer(Sender);
-        }
+        Session.Send(new EditMode(_modeIds[(int)index]));
     }
 
     private void OnConfigEdited()
     {
-        if (!Admin.IsAdmin)
+        if (!IsAdmin)
             return;
-        // The server validates and answers a rejection in chat, like map and mode changes.
-        byte[] payload = _config.ToBytes();
-        if (Admin.TrySignAdminAction(ReplaceLobbyRulesAction.ACTION,
-                ReplaceLobbyRulesAction.SignablePayload(payload),
-                out ulong sequence, out byte[] tag))
-        {
-            new LobbyRulesUpdateMsg(payload, sequence, tag).SendToServer(Sender);
-        }
+        Session.Send(new EditRules([.. _config.ToBytes()]));
     }
 
     private void OnVictoryRulesEdited(EndConditionRules victory)
@@ -187,18 +195,12 @@ public partial class LobbySettingsPanel : PanelContainer
 
     private void OnMapSelected(long index)
     {
-        if (_applyingState || !Admin.IsAdmin || index < 0 || index >= _mapIds.Count)
+        if (_applyingState || !IsAdmin || index < 0 || index >= _mapIds.Count)
             return;
-        string mapId = _mapIds[(int)index];
-        if (Admin.TrySignAdminAction(SetLobbyMapAction.ACTION,
-                SetLobbyMapAction.SignablePayload(mapId),
-                out ulong sequence, out byte[] tag))
-        {
-            new LobbyMapUpdateMsg(mapId, sequence, tag).SendToServer(Sender);
-        }
+        Session.Send(new EditMap(_mapIds[(int)index]));
     }
 
-    private void UpdatePreview(LobbySelection selection)
+    private void UpdatePreview(Selection selection)
     {
         if (_previewMapId == selection.MapId && _previewMapHash == selection.MapHash)
             return;
@@ -221,8 +223,6 @@ public partial class LobbySettingsPanel : PanelContainer
         _mapStatus.Text = $"{map.DisplayName} - {map.Width}x{map.Height} - " +
                           $"suggested {map.SuggestedPlayers} players{mismatch}";
     }
-
-    private void OnAdminChanged(bool isAdmin) => UpdateEditing(isAdmin);
 
     private void UpdateEditing(bool isAdmin)
     {
@@ -256,5 +256,20 @@ public partial class LobbySettingsPanel : PanelContainer
         Image converted = (Image)layer.Duplicate();
         converted.Convert(Image.Format.Rgba8);
         return converted;
+    }
+
+    private sealed record Selection(
+        MatchConfigSnapshot Config,
+        string MapId,
+        string MapHash,
+        string? ModeId,
+        ImmutableArray<(string Id, string Name)> Maps,
+        ImmutableArray<(string Id, string Name)> Modes)
+    {
+        public bool Equals(Selection? other) =>
+            other is not null && Config == other.Config && MapId == other.MapId && MapHash == other.MapHash &&
+            ModeId == other.ModeId && Maps.SequenceEqual(other.Maps) && Modes.SequenceEqual(other.Modes);
+
+        public override int GetHashCode() => HashCode.Combine(MapId, ModeId, Maps.Length, Modes.Length);
     }
 }

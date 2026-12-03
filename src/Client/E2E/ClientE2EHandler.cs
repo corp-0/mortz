@@ -1,43 +1,36 @@
 #if TOOLS
-using Chickensoft.AutoInject;
 using Godot;
 using Mortz.Client.Match;
 using Mortz.Client.Net;
-using Mortz.Client.Players;
-using Mortz.Core.Features;
+using Mortz.Client.Presentation;
+using Mortz.Client.Session;
+using Mortz.Core.Commands;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Objectives;
 using Mortz.Core.Match.Scoring;
-using Mortz.Core.Replication;
 using Mortz.Core.Sim;
 using Mortz.E2E.Protocol;
-using Mortz.Extensions;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Lobby;
-using Mortz.Protocol.Net.Match;
+using Death = Mortz.Core.Components.Death;
 
 namespace Mortz.Client.E2E;
 
-/// <summary>Readiness and input plans go through the real SetReadyMsg and prediction
-/// path, never around them.</summary>
-public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
-    IHandle<LobbyStateMsg>,
-    IHandle<EliminationMsg>,
-    IHandle<MatchEndMsg>
+public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge
 {
-    /// <summary>Emits the first snapshot, then every 15th. Enough to anchor a
-    /// convergence assertion without a line per tick.</summary>
     private const int SNAPSHOT_STRIDE = 15;
 
     private E2EDriver _driver = null!;
-
     private NetworkManager _network = null!;
     private IE2EResponder? _responder;
-    private GameView? _view;
+    private ClientSession? _session;
     private LocalPlayerController? _player;
     private BotInputScript? _script;
-    private Snapshot? _lastSnapshot;
     private int _lastSequence = -1;
     private int _lastEmittedTick = int.MinValue;
+    private int _lastRoster = -1;
+    private bool _isDecided;
+    private DeadlockObjectiveState? _objective;
+    private int _objectiveTick;
     private byte _aim;
 
     public E2EProcessRole Role => E2EProcessRole.CLIENT;
@@ -54,10 +47,8 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
         if (!E2ELaunch.Enabled)
             return;
         _responder = _driver.Responder;
-        _network.Connected += OnConnected;
         _network.ConnectionFailed += OnConnectionFailed;
         _network.Disconnected += OnDisconnected;
-        _network.Router.Add(this);
         _driver.Attach(this);
     }
 
@@ -65,29 +56,43 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
     {
         if (!E2ELaunch.Enabled)
             return;
-        _network.Connected -= OnConnected;
         _network.ConnectionFailed -= OnConnectionFailed;
         _network.Disconnected -= OnDisconnected;
-        _network.Router.Remove(this);
+        DetachSession();
+    }
+
+    public void AttachSession(ClientSession session)
+    {
+        DetachSession();
+        _session = session;
+        _lastRoster = -1;
+        session.WorldChanged += OnWorldChanged;
+        if (session.Player is { } player)
+            _responder?.Emit(new ConnectedEvent(player.Id.Value));
+        else
+            _responder?.Emit(new ConnectedEvent(_network.AcceptedPlayer));
+    }
+
+    public void DetachSession()
+    {
+        if (_session is null)
+            return;
+        _session.WorldChanged -= OnWorldChanged;
+        _session = null;
     }
 
     public void AttachMatch(GameView view, LocalPlayerController player)
     {
-        _view = view;
         _player = player;
-        _lastSnapshot = null;
         _lastEmittedTick = int.MinValue;
-        // Unsubscribes on the view's tree exit, the same exit that runs DetachMatch.
-        view.Subscribe(() => view.SnapshotApplied += OnSnapshot, () => view.SnapshotApplied -= OnSnapshot);
+        _isDecided = false;
         _responder?.Emit(new MatchEnteredEvent(view.MapId));
     }
 
     public void DetachMatch()
     {
         Uninstall();
-        _view = null;
         _player = null;
-        _lastSnapshot = null;
     }
 
     public void Handle(E2ERequest request, IE2EResponder responder)
@@ -95,7 +100,7 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
         switch (request)
         {
             case SetReadyRequest ready:
-                new SetReadyMsg(ready.Ready).SendToServer(_network);
+                _session?.Send(new SetReady(ready.Ready));
                 responder.Respond(new ReadySentResponse(ready.Id));
                 return;
             case RunInputPlanRequest run:
@@ -105,8 +110,7 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
                 ReadState(state, responder);
                 return;
             default:
-                responder.Respond(new CommandFailedResponse(request.Id,
-                    E2EError.UNKNOWN_COMMAND,
+                responder.Respond(new CommandFailedResponse(request.Id, E2EError.UNKNOWN_COMMAND,
                     $"The client has no handler for {request.GetType().Name}."));
                 return;
         }
@@ -134,26 +138,26 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
 
     private void ReadState(ClientStateRequest request, IE2EResponder responder)
     {
-        if (_player is not LocalPlayerController player || _lastSnapshot is not Snapshot snapshot)
+        if (_player is null || _session is not { } session || session.World.FindSingle<MatchPhase>() is null)
         {
             responder.Respond(new CommandFailedResponse(request.Id, E2EError.INVALID_STATE,
                 "The client has no applied snapshot yet."));
             return;
         }
-        FeatureScope match = ((IProvide<FeatureScope>)_view!).Value();
-        ClientMatchState state = match.Feature<ClientMatchState>();
-        responder.Respond(new ClientStateResponse(
-            request.Id, snapshot.Tick, player.State.Position, Observed(snapshot))
+
+        World world = session.World;
+        Vec2 predicted = Vec2.Zero;
+        if (FindBody(session.Player) is { } body && body.TryGet(out Position position))
+            predicted = position.Value;
+        responder.Respond(new ClientStateResponse(request.Id, world.Tick, predicted, Observe(world))
         {
-            Objective = state.Objective as DeadlockObjectiveState,
-            ObjectiveTick = state.ObjectiveTick,
-            Participation = state.Participation,
-            Team = match.Feature<ClientPlayers>().Find(_network.LocalPeerId)?.Team,
+            Objective = DeadlockReadout.Read(world),
+            ObjectiveTick = _objectiveTick,
+            Participation = Participation.Read(session.Player),
+            Team = session.Player?.FindTarget<Squad>()?.Find<TeamSide>()?.Value,
         });
     }
 
-    /// <summary>Called once per physics tick. Keeps the plan aligned with the
-    /// sequence numbers it was installed against.</summary>
     private InputButtons Filter(int sequence, InputButtons sampled)
     {
         if (_script is not BotInputScript script)
@@ -165,6 +169,7 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
             _responder?.Emit(new InputPlanCompletedEvent(script.PlanId, script.LastSequence));
             return sampled;
         }
+
         _aim = script.AimAt(sequence);
         return script.ButtonsAt(sequence);
     }
@@ -178,48 +183,84 @@ public partial class ClientE2EHandler : Node, IE2EHandler, IE2EClientBridge,
         player.AimProvider = null;
     }
 
-    private void OnConnected() => _responder?.Emit(new ConnectedEvent(_network.LocalPeerId));
-
     private void OnConnectionFailed() => _responder?.Emit(new ConnectionFailedEvent());
 
     private void OnDisconnected() => _responder?.Emit(new DisconnectedEvent());
 
-    public void Handle(in LobbyStateMsg message) =>
-        _responder?.Emit(new LobbyRosterObservedEvent(message.Members.Length));
-
-    public void Handle(in EliminationMsg message) =>
-        _responder?.Emit(new EliminationObservedEvent(
-            _lastSnapshot?.Tick ?? -1,
-            message.KillerId,
-            message.VictimId,
-            message.Flags.HasFlag(EliminationFlags.SUICIDE)));
-
-    public void Handle(in MatchEndMsg message)
+    private void OnWorldChanged(Dirty changed)
     {
-        if (!MatchProtocol.TryDecode(message, out Victor? victor))
+        if (_session is not { } session)
             return;
-        _responder?.Emit(victor switch
+        World world = session.World;
+        DeadlockObjectiveState? objective = DeadlockReadout.Read(world);
+        if (objective != _objective)
         {
-            Victor.Player player => new MatchEndObservedEvent(E2EVictorKind.PLAYER, player.PeerId),
-            Victor.Team team => new MatchEndObservedEvent(E2EVictorKind.TEAM, (int)team.Value),
-            _ => new MatchEndObservedEvent(E2EVictorKind.NOBODY, 0),
-        });
-    }
+            _objective = objective;
+            _objectiveTick = world.Tick;
+        }
 
-    private void OnSnapshot(Snapshot snapshot)
-    {
-        _lastSnapshot = snapshot;
-        if (_lastEmittedTick != int.MinValue &&
-            snapshot.Tick - _lastEmittedTick < SNAPSHOT_STRIDE)
+        if (world.FindSingle<MatchPhase>() is not (Entity match, _))
+        {
+            ReportRoster(world);
             return;
-        _lastEmittedTick = snapshot.Tick;
-        _responder?.Emit(new SnapshotObservedEvent(snapshot.Tick, Observed(snapshot)));
+        }
+
+        _lastRoster = -1;
+        foreach (EntityId id in changed.Spawns)
+        {
+            Entity entity = world[id];
+            if (!entity.Has<Death>())
+                continue;
+            int victim = entity.FindTarget<Victim>()?.Id.Value ?? 0;
+            int killer = entity.FindTarget<Actor>()?.Id.Value ?? victim;
+            bool isSuicide = entity.Find<DeathCause>()?.Kind == DeathKind.SUICIDE;
+            _responder?.Emit(new EliminationObservedEvent(world.Tick, killer, victim, isSuicide));
+        }
+
+        if (!_isDecided && match.FindTarget<Winner>() is { } winner)
+        {
+            _isDecided = true;
+            if (winner.TryGet(out TeamSide side))
+                _responder?.Emit(new MatchEndObservedEvent(E2EVictorKind.TEAM, (int)side.Value));
+            else
+                _responder?.Emit(new MatchEndObservedEvent(E2EVictorKind.PLAYER, winner.Id.Value));
+        }
+
+        if (_player is null)
+            return;
+        if (_lastEmittedTick != int.MinValue && world.Tick - _lastEmittedTick < SNAPSHOT_STRIDE)
+            return;
+        _lastEmittedTick = world.Tick;
+        _responder?.Emit(new SnapshotObservedEvent(world.Tick, Observe(world)));
     }
 
-    private static E2EObservedPlayer[] Observed(Snapshot snapshot) =>
-        snapshot.Players
-            .Select(player => new E2EObservedPlayer(
-                player.PeerId, player.Position, player.Health))
-            .ToArray();
+    private void ReportRoster(World world)
+    {
+        int count = world.Query<PlayerName>().Count;
+        if (count == _lastRoster)
+            return;
+        _lastRoster = count;
+        _responder?.Emit(new LobbyRosterObservedEvent(count));
+    }
+
+    private static E2EObservedPlayer[] Observe(World world)
+    {
+        List<E2EObservedPlayer> players = [];
+        foreach ((Entity body, Position position) in world.Query<Position>())
+        {
+            if (body.FindTarget<Owner>() is not { } player)
+                continue;
+            players.Add(new E2EObservedPlayer(player.Id.Value, position.Value, body.Find<Health>()?.Value ?? 0));
+        }
+
+        return [.. players];
+    }
+
+    private static Entity? FindBody(Entity? player)
+    {
+        if (player is not { } who)
+            return null;
+        return who.Body;
+    }
 }
 #endif

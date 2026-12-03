@@ -1,35 +1,90 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
+using Mortz.Client.Chat;
+using Mortz.Client.Console;
+using Mortz.Client.Content;
 using Mortz.Client.Net;
-using Mortz.Core.Features;
-using Mortz.Protocol.Net;
+using Mortz.Core.Ecs;
+using Mortz.Core.Sim;
 
 namespace Mortz.Client.Session;
 
-/// <summary>Owns the services that live for exactly one server connection:
-/// created on connect, freed on disconnect, so a reconnect starts fresh.</summary>
 [Meta(typeof(IAutoNode))]
-public partial class ConnectedSession : Node, IProvide<FeatureScope>
+public partial class ConnectedSession : Node, IProvide<ClientSession>, IProvide<ContentMapSource>, IProvide<SessionChat>,
+    IProvide<SessionConsole>
 {
-    FeatureScope IProvide<FeatureScope>.Value() => _runtime.Features;
+    private int _player;
 
-    /// <summary>For the session controller, which owns match lifecycle.</summary>
-    public ClientConnectionScope Connection => _runtime;
+    [Dependency] private NetworkManager Network => this.DependOn<NetworkManager>();
+
+    [Dependency] private ISessionExit Exit => this.DependOn<ISessionExit>();
+
+    private SessionChat _chat = null!;
+
+    private SessionConsole _console = null!;
+
+    SessionChat IProvide<SessionChat>.Value() => _chat;
+
+    SessionConsole IProvide<SessionConsole>.Value() => _console;
+
+    ClientSession IProvide<ClientSession>.Value() => Session;
+    ContentMapSource IProvide<ContentMapSource>.Value() => Maps;
+
+    public ClientSession Session { get; private set; } = null!;
+
+    public ContentMapSource Maps { get; } = new();
+
+    public Func<PlayerInput>? SampleInput { get; set; }
+
+    public event Action<Dirty>? WorldChanged;
+
+    public event Action<string>? Failed;
 
     public override void _Notification(int what) => this.Notify(what);
 
-    [Dependency] private NetRouter Router => this.DependOn<NetRouter>();
-    [Dependency] private IClientSender Sender => this.DependOn<IClientSender>();
-    [Dependency] private INetwork Network => this.DependOn<INetwork>();
-    [Dependency] private ISessionExit SessionExit => this.DependOn<ISessionExit>();
-    private ClientConnectionScope _runtime = null!;
+    public void Initialize(int player) => _player = player;
 
     public void OnResolved()
     {
-        _runtime = new ClientConnectionScope(Router, Sender, () => Network.LocalPeerId, SessionExit);
+        Session = new ClientSession(Network, Maps);
+        Session.Admit(_player);
+        _chat = new SessionChat(Session);
+        _console = new SessionConsole(Session, Exit);
+        Session.WorldChanged += OnWorldChanged;
+        Network.WorldFrameReceived += Receive;
         this.Provide();
+        AttachE2E();
     }
 
-    public void OnExitTree() => _runtime?.Dispose();
+    partial void AttachE2E();
+
+    partial void DetachE2E();
+
+    public void OnExitTree()
+    {
+        DetachE2E();
+        Network.WorldFrameReceived -= Receive;
+        Session.WorldChanged -= OnWorldChanged;
+        _chat.Dispose();
+        _console.Dispose();
+        Session.Dispose();
+    }
+
+    public override void _PhysicsProcess(double delta) => Session.Tick(SampleInput?.Invoke() ?? default);
+
+    private void Receive(byte[] frame)
+    {
+        try
+        {
+            Session.Receive(frame);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException
+                                              or EndOfStreamException)
+        {
+            Failed?.Invoke(exception.Message);
+        }
+    }
+
+    private void OnWorldChanged(Dirty changed) => WorldChanged?.Invoke(changed);
 }

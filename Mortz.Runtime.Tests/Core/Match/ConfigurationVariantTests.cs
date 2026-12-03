@@ -1,6 +1,5 @@
 using Mortz.Content;
 using Mortz.Core.Match.Configuration;
-using Mortz.Server.Settings;
 using Xunit;
 
 namespace Mortz.Runtime.Tests.Core.Match;

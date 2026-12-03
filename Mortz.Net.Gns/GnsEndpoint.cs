@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Mortz.Net.Gns;
 
 /// <summary>Called from <see cref="GnsEndpoint.Pump"/>, on the pumping thread.</summary>
@@ -85,6 +87,17 @@ public abstract unsafe class GnsEndpoint : IDisposable
         return (GnsResult)Lib.GetConnectionRealTimeStatus(Lib.Sockets, connection, status, 0, null) == GnsResult.OK
             ? GnsRealTimeStatus.Read(status)
             : null;
+    }
+
+    public IPAddress? FindRemoteAddress(uint connection)
+    {
+        byte* info = stackalloc byte[GnsConnectionInfo.BUFFER_BYTES];
+        if (Lib.GetConnectionInfo(Lib.Sockets, connection, info) == 0)
+            return null;
+        IPAddress address = GnsAddress.Read(info + GnsConnectionInfo.REMOTE_ADDRESS);
+        if (address.Equals(IPAddress.IPv6Any))
+            return null;
+        return address;
     }
 
     public abstract void Dispose();

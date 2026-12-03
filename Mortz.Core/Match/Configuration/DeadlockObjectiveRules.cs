@@ -1,4 +1,3 @@
-using Mortz.Core.Match.Objectives;
 using Mortz.Core.Sim;
 using Mortz.Core.Sim.Modifiers;
 using Mortz.Core.Ui;
@@ -35,6 +34,4 @@ public partial class DeadlockObjectiveRules : ObjectiveRules
 public sealed partial record DeadlockObjectiveRulesSnapshot
 {
     public int AbsenceDelayTicks => (int)(AbsenceDelay * SimConfig.TICK_RATE);
-
-    public override MatchObjective Create(MapZones zones) => new DeadlockObjective(this, zones);
 }

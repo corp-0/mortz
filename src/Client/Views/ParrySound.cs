@@ -1,6 +1,6 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -11,7 +11,7 @@ public partial class ParrySound : PlayerVfx
 
     public override void Attach(PlayerRig rig, ISfx sfx) => _sfx = sfx;
 
-    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    public override void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
         if (transitions.HasFlag(PlayerViewTransition.PARRY_RAISED))
             _sfx.PlayAttached(_sfx.Sounds.ParryRaise, this);

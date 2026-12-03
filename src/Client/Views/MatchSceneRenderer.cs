@@ -1,4 +1,4 @@
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -17,7 +17,7 @@ public sealed class MatchSceneRenderer(
     public void Apply(PresentedMatchFrame frame, MatchRenderMode mode)
     {
         players.BeginFrame();
-        foreach (RenderPlayer player in frame.Players)
+        foreach (RenderBody player in frame.Players)
         {
             players.Place(player, mode);
         }

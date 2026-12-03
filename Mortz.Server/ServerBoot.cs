@@ -1,7 +1,7 @@
 using Mortz.Content;
 using Mortz.Core.Match.Configuration;
 using Mortz.Core.Sim;
-using Mortz.Server.Content;
+using Mortz.Core.Terrain;
 
 namespace Mortz.Server;
 
@@ -29,4 +29,6 @@ public sealed record ServerBoot
     public int VictoryLapTicks { get; init; } = 7 * SimConfig.TICK_RATE;
 
     public required bool AllowJoinInProgress { get; init; }
+
+    public bool Cheats { get; init; }
 }

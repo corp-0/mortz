@@ -1,11 +1,9 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Core.Features;
 
 namespace Mortz.Client.Chat;
 
-/// <summary>View of <see cref="ClientChat"/>. The owning scene decides
 /// visibility, size, and placement.</summary>
 [Meta(typeof(IAutoNode))]
 public partial class LobbyChat : PanelContainer
@@ -16,8 +14,7 @@ public partial class LobbyChat : PanelContainer
 
     private ScrollBottomPin _scrollPin = null!;
 
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientChat Chat => Scope.Feature<ClientChat>();
+    [Dependency] private SessionChat Chat => this.DependOn<SessionChat>();
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -38,15 +35,14 @@ public partial class LobbyChat : PanelContainer
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
-        if (!IsVisibleInTree() ||
-            @event is not InputEventKey { Pressed: true, Echo: false } key)
+        if (!IsVisibleInTree())
             return;
-        if (key.Keycode is Key.Enter or Key.KpEnter && !_input.HasFocus())
+        if (@event.IsActionPressed("open_chat") && !_input.HasFocus())
         {
             _input.GrabFocus();
             GetViewport().SetInputAsHandled();
         }
-        else if (key.Keycode == Key.Escape && _input.HasFocus())
+        else if (@event.IsActionPressed("ui_cancel") && _input.HasFocus())
         {
             _input.ReleaseFocus();
             GetViewport().SetInputAsHandled();

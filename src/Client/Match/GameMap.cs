@@ -3,9 +3,12 @@ using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Content;
 using Mortz.Client.Logging;
+using Mortz.Client.Presentation;
+using Mortz.Client.Session;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Terrain;
 using Mortz.Extensions;
-using Mortz.Protocol.Net.Match;
 using Serilog;
 
 namespace Mortz.Client.Match;
@@ -14,6 +17,9 @@ namespace Mortz.Client.Match;
 [Meta(typeof(IAutoNode))]
 public partial class GameMap : Node2D
 {
+    private const double BLAST_MEMORY_SECONDS = 3;
+    private const int MAX_REMEMBERED_CARVES = 16;
+
     private static readonly ILogger _log = MortzLog.For("client");
 
     private static readonly Color _hole = new(0, 0, 0, 0);
@@ -26,59 +32,40 @@ public partial class GameMap : Node2D
     [Export] private Sprite2D _replayTerrain = null!;
     [Export] private BloodOverlay _blood = null!;
 
-    /// <summary>Collision mask kept in lockstep with the server via carve events.</summary>
-    public TerrainMask Mask { get; private set; } = null!;
+    public TerrainMask Mask => Session.World.Terrain!;
     public BloodOverlay Blood => _blood;
 
-    /// <summary>An explosion went off, carve or not. Solid rock explodes too,
-    /// it just doesn't break.</summary>
-    public event Action<ImpactIdentity, Vector2, int>? Exploded;
-    /// <summary>The pixels a carve removed and their colors, for debris.</summary>
-    public event Action<ImpactIdentity, Vector2, List<(Vector2 Position, Color Color)>>? GroundRemoved;
+    public event Action<EntityId, Vector2, int>? Exploded;
 
-    public ClientTerrain Terrain { get; private set; } = null!;
+    public event Action<EntityId?, Vector2, List<(Vector2 Position, Color Color)>>? GroundRemoved;
+
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
+
+    private readonly Dictionary<BlastKey, PresentedBlast> _presentedBlasts = [];
     private ZoneOverlay? _zoneOverlay;
+    private MapPackage _map = null!;
 
-    // Predicted carves use the match's radius, authoritative ones carry theirs.
-    private int _carveRadius;
-
-    // Working copy of the destructible layer, punched transparent by carves.
-    // The pristine original stays around to un-carve mispredictions.
     private Image _destructibleImage = null!;
-    private Image _pristineDestructible = null!;
     private ImageTexture _destructibleTexture = null!;
     private Image _replayTerrainImage = null!;
     private ImageTexture _replayTerrainTexture = null!;
-    private readonly List<(ImpactIdentity Identity, List<(Vector2 Position, Color Color)> Pixels)>
-        _recentCarves = [];
+    private readonly List<(BlastKey Blast, List<(Vector2 Position, Color Color)> Pixels)> _recentCarves = [];
     private List<(Vector2 Position, Color Color)> _activeReplayPixels = [];
 
     /// <summary>Must be called right after instantiating, before entering the tree.</summary>
-    public void Initialize(MapPackage map, ClientTerrain terrain)
+    public void Initialize(MapPackage map)
     {
-        Terrain = terrain;
-        Mask = terrain.Mask;
-
-        _pristineDestructible = map.Destructible;
+        _map = map;
         _destructibleImage = (Image)map.Destructible.Duplicate();
-        for (int y = 0; y < Mask.Height; y++)
-        {
-            for (int x = 0; x < Mask.Width; x++)
-            {
-                if (!Mask.IsSolid(x, y))
-                    _destructibleImage.SetPixel(x, y, _hole);
-            }
-        }
         _destructibleTexture = ImageTexture.CreateFromImage(_destructibleImage);
-        _replayTerrainImage = Image.CreateEmpty(
-            Mask.Width, Mask.Height, false, Image.Format.Rgba8);
+        _replayTerrainImage = Image.CreateEmpty(map.Width, map.Height, false, Image.Format.Rgba8);
         _replayTerrainTexture = ImageTexture.CreateFromImage(_replayTerrainImage);
 
         _background.Texture = ImageTexture.CreateFromImage(map.Background);
         _solid.Texture = ImageTexture.CreateFromImage(map.Solid);
         _destructible.Texture = _destructibleTexture;
         _replayTerrain.Texture = _replayTerrainTexture;
-        _blood.Initialize(Mask.Width, Mask.Height);
+        _blood.Initialize(map.Width, map.Height);
 
         if (map.Zones.All.Count > 0)
         {
@@ -97,50 +84,194 @@ public partial class GameMap : Node2D
 
     public void OnResolved()
     {
-        this.Subscribe(() => Terrain.Impact += PresentImpact, () => Terrain.Impact -= PresentImpact);
-        this.Subscribe(() => Terrain.Restored += RestorePixels, () => Terrain.Restored -= RestorePixels);
+        RedrawAll();
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
+        this.Subscribe(() => Session.TerrainTouched += OnTerrainTouched,
+            () => Session.TerrainTouched -= OnTerrainTouched);
     }
 
-    private void PresentImpact(TerrainImpact impact)
+    public override void _Process(double delta)
     {
-        Vector2 center = new(impact.X, impact.Y);
-        if (impact.PlayEffects)
-            Exploded?.Invoke(impact.Identity, center, impact.Radius);
-        EraseLooseBlood(impact.X, impact.Y, impact.Radius);
-        List<(Vector2 Position, Color Color)> debris = new(impact.Removed.Count);
-        foreach ((int x, int y) in impact.Removed)
-        {
-            debris.Add((new Vector2(x, y), _destructibleImage.GetPixel(x, y)));
-            _destructibleImage.SetPixel(x, y, _hole);
-        }
-        RememberCarve(impact.Identity, debris);
-        _destructibleTexture.Update(_destructibleImage);
-        if (impact.PlayEffects && debris.Count > 0)
-            GroundRemoved?.Invoke(impact.Identity, center, debris);
+        ForgetOldBlasts(delta);
+        PresentPredictedBlasts();
     }
 
-    private void RestorePixels(IReadOnlyList<(int X, int Y)> pixels)
+    public List<(Vector2 Position, Color Color)> FindCarvePixels(EntityId explosion)
     {
-        foreach ((int x, int y) in pixels)
+        Entity entity = Session.World[explosion];
+        if (!entity.Exists || !entity.TryGet(out Explosion blast))
+            return [];
+        BlastKey key = new(entity.FindTarget<Shooter>()?.Id, blast.CarveSeq);
+        int index = _recentCarves.FindLastIndex(carve => carve.Blast == key);
+        if (index < 0)
+            return [];
+        return _recentCarves[index].Pixels;
+    }
+
+    private void ForgetOldBlasts(double delta)
+    {
+        List<BlastKey> keys = [.. _presentedBlasts.Keys];
+        foreach (BlastKey key in keys)
         {
-            _destructibleImage.SetPixel(x, y, _pristineDestructible.GetPixel(x, y));
+            PresentedBlast blast = _presentedBlasts[key];
+            double age = blast.Age + delta;
+            if (age > BLAST_MEMORY_SECONDS)
+                _presentedBlasts.Remove(key);
+            else
+                _presentedBlasts[key] = blast with { Age = age };
         }
+    }
+
+    private void PresentPredictedBlasts()
+    {
+        if (Session.World.Terrain is null)
+            return;
+        foreach ((Entity explosion, Explosion blast, Position position) in Session.World.Query<Explosion, Position>())
+        {
+            if (explosion.Id.Value >= 0)
+                continue;
+            BlastKey key = new(explosion.FindTarget<Shooter>()?.Id, blast.CarveSeq);
+            if (_presentedBlasts.ContainsKey(key))
+                continue;
+            Vector2 center = position.Value.ToVector2();
+            _presentedBlasts[key] = new PresentedBlast(center, 0);
+            PresentBlast(explosion.Id, center, blast.Radius);
+        }
+    }
+
+    private bool WasPresented(Entity explosion, Explosion blast, Vector2 center)
+    {
+        BlastKey key = new(explosion.FindTarget<Shooter>()?.Id, blast.CarveSeq);
+        if (!_presentedBlasts.TryGetValue(key, out PresentedBlast presented))
+            return false;
+        return presented.At.DistanceSquaredTo(center) <= blast.Radius * blast.Radius;
+    }
+
+    private void PresentBlast(EntityId explosion, Vector2 center, int radius)
+    {
+        Exploded?.Invoke(explosion, center, radius);
+        EraseLooseBlood((int)center.X, (int)center.Y, radius);
+    }
+
+    private void OnWorldChanged(Dirty changed)
+    {
+        if (changed.IsTerrainReset)
+            ResetTerrain();
+
+        foreach (EntityId id in changed.Spawns)
+        {
+            Entity entity = Session.World[id];
+            if (!entity.TryGet(out Explosion explosion) || !entity.TryGet(out Position position))
+                continue;
+            Vector2 center = position.Value.ToVector2();
+            if (WasPresented(entity, explosion, center))
+                continue;
+            PresentBlast(id, center, explosion.Radius);
+        }
+    }
+
+    private void OnTerrainTouched(IReadOnlyList<TerrainCarved> circles)
+    {
+        bool hasChanged = false;
+        foreach (TerrainCarved circle in circles)
+        {
+            List<(Vector2 Position, Color Color)> debris = Repaint(circle, ref hasChanged);
+            if (debris.Count == 0)
+                continue;
+            Entity? explosion = FindExplosionAt(circle);
+            if (explosion is { } blast)
+                RememberCarve(new BlastKey(blast.FindTarget<Shooter>()?.Id, blast.Get<Explosion>().CarveSeq), debris);
+            GroundRemoved?.Invoke(explosion?.Id, new Vector2(circle.X, circle.Y), debris);
+        }
+
+        if (hasChanged)
+            _destructibleTexture.Update(_destructibleImage);
+    }
+
+    private Entity? FindExplosionAt(TerrainCarved circle)
+    {
+        Entity? found = null;
+        foreach ((Entity explosion, Explosion blast, Position position) in Session.World.Query<Explosion, Position>())
+        {
+            if (blast.Radius != circle.Radius)
+                continue;
+            if ((int)position.Value.X != circle.X || (int)position.Value.Y != circle.Y)
+                continue;
+            found = explosion;
+        }
+
+        return found;
+    }
+
+    private List<(Vector2 Position, Color Color)> Repaint(TerrainCarved circle, ref bool hasChanged)
+    {
+        List<(Vector2 Position, Color Color)> debris = [];
+        for (int y = circle.Y - circle.Radius; y <= circle.Y + circle.Radius; y++)
+        {
+            for (int x = circle.X - circle.Radius; x <= circle.X + circle.Radius; x++)
+            {
+                if (x < 0 || y < 0 || x >= _map.Width || y >= _map.Height)
+                    continue;
+                Color shown = _destructibleImage.GetPixel(x, y);
+                if (!Mask.IsSolid(x, y))
+                {
+                    if (shown.A <= 0)
+                        continue;
+                    debris.Add((new Vector2(x, y), shown));
+                    _destructibleImage.SetPixel(x, y, _hole);
+                    hasChanged = true;
+                    continue;
+                }
+
+                if (shown.A > 0)
+                    continue;
+                Color original = _map.Destructible.GetPixel(x, y);
+                if (original.A <= 0)
+                    continue;
+                _destructibleImage.SetPixel(x, y, original);
+                hasChanged = true;
+            }
+        }
+
+        return debris;
+    }
+
+    private void ResetTerrain()
+    {
+        _presentedBlasts.Clear();
+        _recentCarves.Clear();
+        RedrawAll();
+    }
+
+    private void RedrawAll()
+    {
+        if (Session.World.Terrain is not { } mask)
+            return;
+        _destructibleImage.CopyFrom(_map.Destructible);
+        for (int y = 0; y < _map.Height; y++)
+        {
+            for (int x = 0; x < _map.Width; x++)
+            {
+                if (!mask.IsSolid(x, y))
+                    _destructibleImage.SetPixel(x, y, _hole);
+            }
+        }
+
         _destructibleTexture.Update(_destructibleImage);
     }
 
     /// <summary>Visually rebuild the pixels the winning blast removed. Mask and
     /// image stay carved, only the overlay shows the pre-impact floor.</summary>
-    public void BeginReplayTerrain(FinalKillMsg final)
+    public void BeginReplayTerrain(FinalKill final)
     {
         EndReplayTerrain();
-        if (!final.Flags.HasFlag(FinalKillFlags.EXPLOSION))
+        if (final.Explosion is not { } explosion)
             return;
-        int index = _recentCarves.FindLastIndex(
-            carve => MatchEffects.IsDecisive(carve.Identity, final));
-        if (index < 0)
+        List<(Vector2 Position, Color Color)> pixels = FindCarvePixels(explosion);
+        if (pixels.Count == 0)
             return;
 
-        _activeReplayPixels = _recentCarves[index].Pixels;
+        _activeReplayPixels = pixels;
         foreach ((Vector2 position, Color color) in _activeReplayPixels)
         {
             _replayTerrainImage.SetPixel((int)position.X, (int)position.Y, color);
@@ -166,13 +297,10 @@ public partial class GameMap : Node2D
         _activeReplayPixels = [];
     }
 
-    private void RememberCarve(
-        ImpactIdentity identity, List<(Vector2 Position, Color Color)> pixels)
+    private void RememberCarve(BlastKey blast, List<(Vector2 Position, Color Color)> pixels)
     {
-        if (pixels.Count == 0)
-            return;
-        _recentCarves.Add((identity, pixels));
-        if (_recentCarves.Count > 16)
+        _recentCarves.Add((blast, pixels));
+        if (_recentCarves.Count > MAX_REMEMBERED_CARVES)
             _recentCarves.RemoveAt(0);
     }
 
@@ -192,4 +320,7 @@ public partial class GameMap : Node2D
         }
     }
 
+    private readonly record struct BlastKey(EntityId? Firer, int Seq);
+
+    private readonly record struct PresentedBlast(Vector2 At, double Age);
 }

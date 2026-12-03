@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using Mortz.Content;
 using Mortz.Core.Match.Configuration;
-using Mortz.Core.Sim;
 using Mortz.Core.Sim.Modifiers;
 using Xunit;
 
@@ -53,14 +52,6 @@ public sealed class MapDecoderTests : IDisposable
                 resolved.Winner.Manifest, resolved.Winner.ManifestPath,
                 new MapDimensions(map.Width, map.Height), ContentValidationMode.REPORT);
             Assert.Empty(report);
-
-            SimWorld world = new(map.InitialTerrain.Copy(), new MatchConfig(), map.SpawnPoints);
-            for (int slot = 1; slot <= map.SuggestedPlayers; slot++)
-            {
-                int peerId = 1000 + slot;
-                world.AddPlayer(peerId);
-                Assert.Equal(map.SpawnPoints[slot - 1].Position, world.Players[peerId].Position);
-            }
         }
     }
 

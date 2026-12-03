@@ -6,7 +6,6 @@ using Mortz.Client.Net;
 using Mortz.Client.Servers;
 using Mortz.Client.Session;
 using Mortz.Client.Settings;
-using Mortz.Protocol.Net;
 #if MORTZ_STEAM
 using Mortz.Platform.Steam;
 #endif
@@ -16,9 +15,6 @@ namespace Mortz.Client;
 /// <summary>Composition root for the client scene.</summary>
 [Meta(typeof(IAutoNode))]
 public partial class ClientMain : Node,
-    IProvide<INetwork>,
-    IProvide<IClientSender>,
-    IProvide<NetRouter>,
     IProvide<ISfx>,
     IProvide<ClientSettings>,
     IProvide<IClientTicketProvider>, IProvide<IInternetDiscovery>
@@ -35,9 +31,6 @@ public partial class ClientMain : Node,
 #endif
 
     [Dependency] private NetworkManager Network => this.DependOn<NetworkManager>();
-    INetwork IProvide<INetwork>.Value() => Network;
-    IClientSender IProvide<IClientSender>.Value() => Network;
-    NetRouter IProvide<NetRouter>.Value() => Network.Router;
     ISfx IProvide<ISfx>.Value() => _sfx;
     ClientSettings IProvide<ClientSettings>.Value() => _settings;
     IClientTicketProvider IProvide<IClientTicketProvider>.Value() => _tickets;

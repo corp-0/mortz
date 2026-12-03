@@ -1,8 +1,10 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
+using Mortz.Client.Session;
 using Mortz.Client.Ui;
-using Mortz.Core.Features;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Teams;
 using Mortz.Extensions;
 
@@ -15,8 +17,7 @@ public partial class TeamKillsHud : Control
     [Export] private Label _team1Label = null!;
     [Export] private Label _team2Label = null!;
 
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientMatchState MatchState => Scope.Feature<ClientMatchState>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -28,9 +29,21 @@ public partial class TeamKillsHud : Control
 
     public void OnResolved()
     {
-        this.Subscribe(() => MatchState.ScoresChanged += OnScoresChanged,
-            () => MatchState.ScoresChanged -= OnScoresChanged);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
         Render();
+    }
+
+    private void OnWorldChanged(Dirty changed)
+    {
+        if (HasScoreChanged(changed))
+            Render();
+    }
+
+    private static bool HasScoreChanged(Dirty changed)
+    {
+        if (changed.HasChanged<Kills>())
+            return true;
+        return changed.HasChanged<TeamSide>();
     }
 
     // A just-swapped-out view can still get the swap's own event: skip it.
@@ -38,9 +51,18 @@ public partial class TeamKillsHud : Control
     {
         if (!IsInsideTree())
             return;
-        _team1Label.Text = MatchState.Scores.TeamKills[Team.BLUE].ToString();
-        _team2Label.Text = MatchState.Scores.TeamKills[Team.RED].ToString();
+        _team1Label.Text = CountKills(Team.BLUE).ToString();
+        _team2Label.Text = CountKills(Team.RED).ToString();
     }
 
-    private void OnScoresChanged(MatchScoreSnapshot scores) => Render();
+    private int CountKills(Team team)
+    {
+        foreach ((Entity side, TeamSide value) in Session.World.Query<TeamSide>())
+        {
+            if (value.Value == team)
+                return side.Find<Kills>()?.Value ?? 0;
+        }
+
+        return 0;
+    }
 }

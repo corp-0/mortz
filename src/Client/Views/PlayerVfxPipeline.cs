@@ -1,7 +1,6 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
-using Mortz.Core.Sim;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -21,15 +20,7 @@ public partial class PlayerVfxPipeline : Node2D
         }
     }
 
-    public void Configure(PlayerStats stats)
-    {
-        foreach (PlayerVfx effect in _effects)
-        {
-            effect.Configure(stats);
-        }
-    }
-
-    public void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    public void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
         foreach (PlayerVfx effect in _effects)
         {

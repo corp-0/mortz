@@ -1,4 +1,3 @@
-using Mortz.Core.Input;
 using Mortz.Core.Sim;
 using Mortz.Protocol.Input;
 using Mortz.Protocol.Net;
@@ -11,39 +10,22 @@ public class InputPacketTests
     [Fact]
     public void RoundTrips_ConsecutiveInputs()
     {
-        InputHistory history = new InputHistory();
-        history.Add(10, new PlayerInput(InputButtons.LEFT));
-        history.Add(11, new PlayerInput(InputButtons.LEFT | InputButtons.JUMP));
-        history.Add(12, new PlayerInput(InputButtons.RIGHT));
+        (int Seq, PlayerInput Input)[] inputs =
+        [
+            (10, new PlayerInput(InputButtons.LEFT)),
+            (11, new PlayerInput(InputButtons.LEFT | InputButtons.JUMP)),
+            (12, new PlayerInput(InputButtons.RIGHT)),
+        ];
 
-        List<(int Seq, PlayerInput Input)> decoded = InputPacket.Decode(InputPacket.Encode(history.Newest(4)));
+        List<(int Seq, PlayerInput Input)> decoded = InputPacket.Decode(InputPacket.Encode(inputs));
 
         Assert.Equal([
             (10, new PlayerInput(InputButtons.LEFT)),
             (11, new PlayerInput(InputButtons.LEFT | InputButtons.JUMP)),
             (12, new PlayerInput(InputButtons.RIGHT)),
         ], decoded);
-        Assert.True(InputPacket.TryDecode(InputPacket.Encode(history.Newest(4)), out _));
-        Assert.Equal(15, InputPacket.Encode(history.Newest(4)).Length); // generation + 1-byte seq + count + inputs
-    }
-
-    [Fact]
-    public void EncodesRecentHistoryAfterPruningAndCapacityTrimming()
-    {
-        InputHistory history = new();
-        for (int seq = 0; seq < 200; seq++)
-        {
-            history.Add(seq, new PlayerInput(InputButtons.RIGHT, (byte)seq));
-        }
-        Assert.Equal(new[] { 196, 197, 198, 199 },
-            InputPacket.Decode(InputPacket.Encode(history.Newest(4))).Select(item => item.Seq));
-
-        history.DropThrough(198);
-        history.Add(200, new PlayerInput(InputButtons.FIRE, 200));
-        List<(int Seq, PlayerInput Input)> decoded = InputPacket.Decode(InputPacket.Encode(history.Newest(4)));
-        Assert.Equal(new[] { 198, 199, 200 }, decoded.Select(item => item.Seq));
-        Assert.Equal(new PlayerInput(InputButtons.FIRE, 200), decoded[^1].Input);
-        Assert.Empty(InputPacket.Encode(history.Newest(0)));
+        Assert.True(InputPacket.TryDecode(InputPacket.Encode(inputs), out _));
+        Assert.Equal(15, InputPacket.Encode(inputs).Length); // generation + 1-byte seq + count + inputs
     }
 
     [Fact]

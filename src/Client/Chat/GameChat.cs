@@ -1,15 +1,14 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Core.Features;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Chat;
+using Mortz.Client.Session;
+using Mortz.Core.Commands;
 
 namespace Mortz.Client.Chat;
 
 /// <summary>
 /// In-game chat overlay. Closed, it is invisible and mouse-transparent except
-/// for recent feed lines, which fade away after a few seconds. ENTER, T, or /
+/// for recent feed lines, which fade away after a few seconds. ENTER or T
 /// opens the full history and input; ENTER sends and closes, ESC closes and
 /// keeps the draft.
 /// </summary>
@@ -31,11 +30,10 @@ public partial class GameChat : Control
     private bool _open;
 
     [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientChat Chat => Scope.Feature<ClientChat>();
+    private SessionChat Chat => this.DependOn<SessionChat>();
 
     [Dependency]
-    private IClientSender Sender => this.DependOn<IClientSender>();
+    private ClientSession Session => this.DependOn<ClientSession>();
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -56,44 +54,30 @@ public partial class GameChat : Control
     public void OnExitTree()
     {
         if (_open)
-            new TypingMsg(false).SendToServer(Sender);
+            Session.Send(new SetTyping(false));
         ChatInputGuard.SetTyping(this, false);
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
-        if (!IsVisibleInTree() ||
-            @event is not InputEventKey { Pressed: true, Echo: false } key)
+        if (!IsVisibleInTree())
             return;
         if (!_open)
         {
-            // T and / cannot leak into the input: gui dispatch for this event
+            // T cannot leak into the input: gui dispatch for this event
             // already ran before the unhandled stage.
-            switch (key.Keycode)
-            {
-                case Key.Enter or Key.KpEnter or Key.T:
-                    Open();
-                    break;
-                case Key.Slash:
-                    Open();
-                    if (_input.Text.Length == 0)
-                    {
-                        _input.Text = "/";
-                        _input.CaretColumn = 1;
-                    }
-                    break;
-                default:
-                    return;
-            }
+            if (!@event.IsActionPressed("open_chat"))
+                return;
+            Open();
             GetViewport().SetInputAsHandled();
         }
-        else if (key.Keycode == Key.Escape)
+        else if (@event.IsActionPressed("ui_cancel"))
         {
             // Handled here so ESC cannot also reach the pause menu.
             Close();
             GetViewport().SetInputAsHandled();
         }
-        else if (key.Keycode is Key.Enter or Key.KpEnter && !_input.HasFocus())
+        else if (@event.IsActionPressed("open_chat") && !_input.HasFocus())
         {
             _input.GrabFocus();
             GetViewport().SetInputAsHandled();
@@ -169,13 +153,13 @@ public partial class GameChat : Control
     private void OnFocusEntered()
     {
         ChatInputGuard.SetTyping(this, true);
-        new TypingMsg(true).SendToServer(Sender);
+        Session.Send(new SetTyping(true));
     }
 
     private void OnFocusExited()
     {
         ChatInputGuard.SetTyping(this, false);
-        new TypingMsg(false).SendToServer(Sender);
+        Session.Send(new SetTyping(false));
     }
 
     private void OnVisibilityChanged()

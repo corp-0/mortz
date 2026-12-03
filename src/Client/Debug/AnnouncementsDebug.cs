@@ -1,27 +1,21 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Admin;
+using Mortz.Client.Announcements;
 using Mortz.Client.Audio;
 using Mortz.Client.Chat;
-using Mortz.Client.Net;
-using Mortz.Client.Players;
+using Mortz.Client.Content;
 using Mortz.Client.Session;
-using Mortz.Core.Features;
 using Mortz.Core.Match.Events;
-using Mortz.Core.Match.Scoring;
-using Mortz.Protocol.Net;
-using Mortz.Protocol.Net.Match;
 
 namespace Mortz.Client.Debug;
 
 /// <summary>Run isolated (F6) to fire announcements without a live match.</summary>
 [Meta(typeof(IAutoNode))]
 public partial class AnnouncementsDebug : Control,
-    IProvide<FeatureScope>,
-    IProvide<INetwork>,
-    IProvide<IClientSender>,
-    IProvide<NetRouter>,
+    IProvide<IAnnouncementDirector>,
+    IProvide<ClientSession>,
+    IProvide<SessionChat>,
     IProvide<ISessionExit>,
     IProvide<ISfx>
 {
@@ -29,17 +23,14 @@ public partial class AnnouncementsDebug : Control,
     private const int VICTIM = 2;
 
     private readonly FakeAnnouncementDirector _director = new();
-    private readonly FakeNetwork _network = new();
-    private readonly NetRouter _router = new();
     private readonly FakeSessionExit _sessionExit = new();
-
-    private readonly FeatureScope _features = new("debug");
+    private readonly ClientSession _session = new(new FakeLink(), new ContentMapSource());
+    private SessionChat _chat = null!;
     [Export] private Sfx _sfx = null!;
 
-    FeatureScope IProvide<FeatureScope>.Value() => _features;
-    INetwork IProvide<INetwork>.Value() => _network;
-    IClientSender IProvide<IClientSender>.Value() => _network;
-    NetRouter IProvide<NetRouter>.Value() => _router;
+    IAnnouncementDirector IProvide<IAnnouncementDirector>.Value() => _director;
+    ClientSession IProvide<ClientSession>.Value() => _session;
+    SessionChat IProvide<SessionChat>.Value() => _chat;
     ISessionExit IProvide<ISessionExit>.Value() => _sessionExit;
     ISfx IProvide<ISfx>.Value() => _sfx;
 
@@ -47,15 +38,15 @@ public partial class AnnouncementsDebug : Control,
 
     public void OnReady()
     {
-        _features.Register(_director);
-        _features.Register(new ClientPlayers(_features));
-        ClientAdmin admin = _features.Register(new ClientAdmin(_features, _network, () => _network.LocalPeerId));
-        _features.Register(new ClientChat(admin, _sessionExit, _network));
-        _features.Start();
+        _chat = new SessionChat(_session);
         this.Provide();
     }
 
-    public void OnExitTree() => _features.Dispose();
+    public void OnExitTree()
+    {
+        _chat.Dispose();
+        _session.Dispose();
+    }
 
     private void OnFirstBlood() => Fire(Event(GameEventKind.FIRST_BLOOD));
 
@@ -114,14 +105,14 @@ public partial class AnnouncementsDebug : Control,
 
     private void OnMatchPointOff() => _director.SetMatchPoint(null);
 
-    private void Fire(params GameEventMsg[] events) => _director.Fire(events);
+    private void Fire(params JudgedEvent[] events) => _director.Fire(events);
 
     private void SetMatchPoint(int remaining) => _director.SetMatchPoint(
-        new MatchPoint(remaining, new Victor.Player((int)KILLER)));
+        new MatchPointState(remaining, new MatchPointLeader(FakeAnnouncementDirector.DebugName(KILLER), null)));
 
-    private static GameEventMsg Event(GameEventKind kind, byte magnitude = 0) =>
-        new(kind, KILLER, VICTIM, magnitude);
+    private static JudgedEvent Event(GameEventKind kind, byte magnitude = 0) =>
+        new(kind, KILLER, VICTIM, magnitude, 0);
 
-    private static GameEventMsg Suicide(byte count, SuicideCause cause) =>
+    private static JudgedEvent Suicide(byte count, SuicideCause cause) =>
         new(GameEventKind.SUICIDE, KILLER, KILLER, count, (byte)cause);
 }

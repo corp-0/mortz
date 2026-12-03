@@ -3,11 +3,12 @@ using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Audio;
 using Mortz.Client.Match;
+using Mortz.Client.Presentation;
 using Mortz.Client.Replay;
-using Mortz.Core.Features;
+using Mortz.Client.Session;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Extensions;
-using Mortz.Protocol.Net.Match;
-using Mortz.Protocol.Net.Sim;
 
 namespace Mortz.Client.Effects;
 
@@ -21,9 +22,7 @@ public partial class EffectsSpawner : Node2D
 {
     private Node2D _liveEffects = null!;
     private Node2D _replayEffects = null!;
-    private FinalKillMsg? _finalKill;
     private List<(Vector2 Position, Color Color)> _replayDebris = [];
-    private (ImpactIdentity Identity, List<(Vector2 Position, Color Color)> Debris)? _recentDebris;
 
     [Dependency]
     private GameMap Map => this.DependOn<GameMap>();
@@ -32,8 +31,7 @@ public partial class EffectsSpawner : Node2D
     private ISfx Sfx => this.DependOn<ISfx>();
 
     [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientMatchRuntime Runtime => Scope.Feature<ClientMatchRuntime>();
+    private ClientSession Session => this.DependOn<ClientSession>();
 
     public override void _Notification(int what) => this.Notify(what);
 
@@ -45,64 +43,57 @@ public partial class EffectsSpawner : Node2D
 
     public void OnResolved()
     {
-        this.Subscribe(() => Runtime.Died += OnDeath, () => Runtime.Died -= OnDeath);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
         this.Subscribe(() => Map.Exploded += OnExploded, () => Map.Exploded -= OnExploded);
         this.Subscribe(() => Map.GroundRemoved += OnGroundRemoved,
             () => Map.GroundRemoved -= OnGroundRemoved);
     }
 
-    private void OnExploded(ImpactIdentity identity, Vector2 center, int radius)
+    private void OnExploded(EntityId explosion, Vector2 center, int radius)
     {
-        if (SuppressExplosion(identity))
+        if (IsFinalBlast(explosion))
             return;
         Sfx.PlayAt(Sfx.Sounds.ShellImpact, center);
         _liveEffects.AddChild(CarveBurst.Explosion(center, radius));
     }
 
-    private void OnGroundRemoved(ImpactIdentity identity, Vector2 center, List<(Vector2 Position, Color Color)> debris)
+    private void OnGroundRemoved(EntityId? explosion, Vector2 center, List<(Vector2 Position, Color Color)> debris)
     {
-        _recentDebris = (identity, debris);
-        if (SuppressExplosion(identity))
-        {
-            _replayDebris = debris;
+        if (explosion is { } id && IsFinalBlast(id))
             return;
-        }
         _liveEffects.AddChild(CarveBurst.Create(center, debris));
     }
 
-    private void OnDeath(DeathMsg msg)
+    private void OnWorldChanged(Dirty changed)
     {
-        if (_finalKill is FinalKillMsg final && msg.PeerId == final.VictimId &&
-            msg.Tick == final.Tick && msg.ShellId == final.ShellId)
-            return;
-        Sfx.PlayAt(Sfx.Sounds.DeathScream, new Vector2(msg.X, msg.Y));
-        _liveEffects.AddChild(GibBurst.Create(
-            new Vector2(msg.X, msg.Y), Map.Mask, Map.Blood.Paint));
+        foreach (EntityId id in changed.Spawns)
+        {
+            Entity entity = Session.World[id];
+            if (!entity.Has<Death>() || !entity.TryGet(out Position position))
+                continue;
+            if (IsFinalBlow(id))
+                continue;
+            Vector2 at = position.Value.ToVector2();
+            Sfx.PlayAt(Sfx.Sounds.DeathScream, at);
+            _liveEffects.AddChild(GibBurst.Create(at, Map.Mask, Map.Blood.Paint));
+        }
     }
 
-    public void DeferDecisiveImpact(FinalKillMsg msg)
-    {
-        _finalKill = msg;
-        _replayDebris = [];
-        if (_recentDebris is (ImpactIdentity Identity, List<(Vector2 Position, Color Color)> Debris) recent &&
-            MatchEffects.IsDecisive(recent.Identity, msg))
-            _replayDebris = recent.Debris;
-    }
-
-    public void BeginReplay()
+    public void BeginReplay(FinalKill final)
     {
         ReplaceContainer(ref _liveEffects, "LiveEffects");
         ClearReplayPass();
+        _replayDebris = FindReplayDebris(final);
     }
 
     private void ClearReplayPass() => ReplaceContainer(ref _replayEffects, "ReplayEffects");
 
-    public void PlayReplayImpact(FinalKillMsg final)
+    public void PlayReplayImpact(FinalKill final)
     {
-        Vector2 death = new(final.DeathX, final.DeathY);
-        if (final.Flags.HasFlag(FinalKillFlags.EXPLOSION))
+        Vector2 death = final.DeathAt.ToVector2();
+        if (final.ImpactAt is { } impactAt)
         {
-            Vector2 impact = new(final.ImpactX, final.ImpactY);
+            Vector2 impact = impactAt.ToVector2();
             Sfx.PlayAt(Sfx.Sounds.ShellImpact, impact);
             CarveBurst explosion = CarveBurst.Explosion(impact, final.BlastRadius);
             explosion.PlaybackSpeed = ClientClock.TimeScale;
@@ -124,19 +115,29 @@ public partial class EffectsSpawner : Node2D
     {
         // Keep the impact visible after the normal camera is restored; normal
         // node cleanup owns the remaining cosmetic particles.
-        _finalKill = null;
         _replayDebris = [];
     }
 
-    public void PlayWithoutReplay(FinalKillMsg final)
+    public void PlayWithoutReplay(FinalKill final)
     {
         ClearReplayPass();
+        _replayDebris = FindReplayDebris(final);
         PlayReplayImpact(final);
-        _finalKill = null;
+        _replayDebris = [];
     }
 
-    private bool SuppressExplosion(ImpactIdentity identity) =>
-        _finalKill is FinalKillMsg final && MatchEffects.IsDecisive(identity, final);
+    private List<(Vector2 Position, Color Color)> FindReplayDebris(FinalKill final)
+    {
+        if (final.Explosion is not { } explosion)
+            return [];
+        return Map.FindCarvePixels(explosion);
+    }
+
+    private bool IsFinalBlow(EntityId death) => ReadFinalKill() is { } final && final.Death == death;
+
+    private bool IsFinalBlast(EntityId explosion) => ReadFinalKill() is { } final && final.Explosion == explosion;
+
+    private FinalKill? ReadFinalKill() => FinalKill.Read(Session.World, Session.World.Tick);
 
     private Node2D NewContainer(string name)
     {

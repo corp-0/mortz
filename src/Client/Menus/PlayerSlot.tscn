@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://src/Client/Ui/MortzTheme.tres" id="1_8gxf2"]
+[ext_resource type="StyleBox" path="res://src/Client/Menus/PlayerSlotPanel.tres" id="2_fochs"]
+[ext_resource type="Script" path="res://src/Client/Menus/PlayerSlot.cs" id="3_o7e30"]
+
+[node name="PlayerSlot" type="PanelContainer" unique_id=1330749861 node_paths=PackedStringArray("_name", "_wins", "_ping", "_state")]
+custom_minimum_size = Vector2(0, 44)
+offset_right = 520.0
+offset_bottom = 44.0
+theme = ExtResource("1_8gxf2")
+theme_override_styles/panel = ExtResource("2_fochs")
+script = ExtResource("3_o7e30")
+_name = NodePath("Margin/Row/Name")
+_wins = NodePath("Margin/Row/Wins")
+_ping = NodePath("Margin/Row/Ping")
+_state = NodePath("Margin/Row/State")
+
+[node name="Margin" type="MarginContainer" parent="." unique_id=498610280]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="Row" type="HBoxContainer" parent="Margin" unique_id=482102196]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Name" type="Label" parent="Margin/Row" unique_id=1572590427]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Player (you)"
+text_overrun_behavior = 3
+
+[node name="Wins" type="Label" parent="Margin/Row" unique_id=493385652]
+modulate = Color(0.9843137, 0.7490196, 0.1411765, 1)
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+text = "0 WINS"
+horizontal_alignment = 2
+
+[node name="Ping" type="Label" parent="Margin/Row" unique_id=1321118640]
+modulate = Color(0.3921569, 0.454902, 0.545098, 1)
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+text = "... ms"
+horizontal_alignment = 2
+
+[node name="State" type="Label" parent="Margin/Row" unique_id=1428271630]
+modulate = Color(0.5803922, 0.6392157, 0.7215686, 1)
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+text = "WAITING"
+horizontal_alignment = 2

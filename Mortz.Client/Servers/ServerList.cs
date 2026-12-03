@@ -1,3 +1,4 @@
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Query;
 
@@ -150,7 +151,7 @@ public class ServerList
         {
             entry.Status = ServerStatus.UNKNOWN;
         }
-        else if (info.ProtocolVersion == NetConfig.PROTOCOL_VERSION && info.SchemaHash == NetRegistry.SCHEMA_HASH)
+        else if (info.ProtocolVersion == NetConfig.PROTOCOL_VERSION && info.SchemaHash == Registry.SCHEMA_HASH)
         {
             entry.Status = ServerStatus.ONLINE;
         }

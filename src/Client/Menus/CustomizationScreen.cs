@@ -3,7 +3,8 @@ using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Settings;
 using Mortz.Client.Views;
-using Mortz.Protocol.Net.Roster;
+using Mortz.Core.Components;
+using Mortz.Core.Identity;
 
 namespace Mortz.Client.Menus;
 
@@ -21,7 +22,7 @@ public partial class CustomizationScreen : Control
     [Export] private Label _armorColorPosition = null!;
     [Export] private Label _status = null!;
 
-    private PlayerAppearance _selected;
+    private Appearance _selected;
 
     [Dependency]
     private ClientSettings Settings => this.DependOn<ClientSettings>();
@@ -50,29 +51,29 @@ public partial class CustomizationScreen : Control
         EmitSignal(SignalName.Saved);
     }
 
-    public void OnPreviousHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, -1, PlayerAppearance.HELMET_COUNT) });
+    public void OnPreviousHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, -1, AppearanceLimits.HELMET_COUNT) });
 
-    public void OnNextHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, 1, PlayerAppearance.HELMET_COUNT) });
+    public void OnNextHelmetStylePressed() => ShowSelection(_selected with { Helmet = Step(_selected.Helmet, 1, AppearanceLimits.HELMET_COUNT) });
 
-    public void OnPreviousBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, -1, PlayerAppearance.BODY_COUNT) });
+    public void OnPreviousBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, -1, AppearanceLimits.BODY_COUNT) });
 
-    public void OnNextBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, 1, PlayerAppearance.BODY_COUNT) });
+    public void OnNextBodyPressed() => ShowSelection(_selected with { Body = Step(_selected.Body, 1, AppearanceLimits.BODY_COUNT) });
 
-    public void OnPreviousColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, -1, PlayerAppearance.ARMOR_COLOR_COUNT) });
+    public void OnPreviousColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, -1, AppearanceLimits.ArmorColorCount) });
 
-    public void OnNextColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, 1, PlayerAppearance.ARMOR_COLOR_COUNT) });
+    public void OnNextColorPressed() => ShowSelection(_selected with { ArmorColor = (ArmorColor)Step((byte)_selected.ArmorColor, 1, AppearanceLimits.ArmorColorCount) });
 
     public void OnBackPressed() => EmitSignal(SignalName.BackRequested);
 
     private static byte Step(byte value, int direction, int count) =>
         (byte)((value + direction + count) % count);
 
-    private void ShowSelection(PlayerAppearance appearance)
+    private void ShowSelection(Appearance appearance)
     {
         _selected = appearance;
-        _preview.Wear(appearance);
-        _helmetPosition.Text = $"Helmet: {appearance.Helmet + 1} / {PlayerAppearance.HELMET_COUNT}";
-        _bodyPosition.Text = $"Body: {appearance.Body + 1} / {PlayerAppearance.BODY_COUNT}";
+        _preview.Wear(appearance.Helmet, appearance.Body);
+        _helmetPosition.Text = $"Helmet: {appearance.Helmet + 1} / {AppearanceLimits.HELMET_COUNT}";
+        _bodyPosition.Text = $"Body: {appearance.Body + 1} / {AppearanceLimits.BODY_COUNT}";
         _armorColorPosition.Text = $"Color: {FormatColorName(appearance.ArmorColor)}";
     }
 

@@ -6,12 +6,13 @@ using Mortz.Protocol.Net.Abuse;
 using Mortz.Protocol.Net.Admission;
 using Mortz.Protocol.Net.Stats;
 using Mortz.Server.Admission;
+using Mortz.Server.Host;
 using Serilog;
 
 namespace Mortz.Server;
 
 /// <summary>Single-threaded: <see cref="Pump"/> and every send run on the tick thread.</summary>
-public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTransport, IDisposable
+public sealed class GnsServerTransport : IHostTransport, IServerAdmissionTransport, IDisposable
 {
     private const GnsSend RELIABLE = GnsSend.RELIABLE | GnsSend.NO_NAGLE;
     private const GnsSend UNRELIABLE = GnsSend.UNRELIABLE | GnsSend.NO_NAGLE;
@@ -27,11 +28,11 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
     private readonly Dictionary<(GnsServer, uint), int> _peerByConnection = [];
     private readonly Dictionary<int, (GnsServer Server, uint Connection)> _connectionByPeer = [];
     private int _nextPeerId = NetConfig.SERVER_PEER_ID + 1;
+    private bool _warnedLargeFrame;
     private ulong _lastWireStatsMs;
-    private bool _warnedLargeSnapshot;
 
     private ServerAdmission? _admission;
-    private GameServer? _game;
+    private IGameFrames? _game;
 
     public int BoundPort => _server.BoundPort;
 
@@ -42,7 +43,6 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
         _clock = clock;
         _log = log;
         _gate = new PeerGate(rateScale);
-        _lastWireStatsMs = clock();
     }
 
     /// <summary>Port 0 picks a free port. <paramref name="rateScale"/> scales the per-peer rate
@@ -62,7 +62,7 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
 
     /// <summary>Both are built on this transport, so they attach afterwards. Nothing is delivered
     /// until then.</summary>
-    public void Attach(ServerAdmission admission, GameServer game)
+    public void Attach(ServerAdmission admission, IGameFrames game)
     {
         _admission = admission;
         _game = game;
@@ -130,7 +130,7 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
         switch (WireFrame.KindOf(frame))
         {
             // The only kind allowed before admission, still rate limited.
-            case WireKind.ADMISSION when _gate.AllowMessage(sender, now, NetAbusePolicy.EnvelopeCost(frame.Length)):
+            case WireKind.ADMISSION when _gate.AllowMessage(sender, now, NetAbusePolicy.MessageCost(frame.Length)):
                 switch (AdmissionWire.DecodeFromClient(frame))
                 {
                     case AdmissionHello hello:
@@ -141,11 +141,11 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
                         break;
                 }
                 break;
-            case WireKind.ENVELOPE when _gate.IsValidated(sender):
-                if (WireFrame.TryReadEnvelope(frame, out ushort msgId, out byte[] payload) &&
-                    _gate.AllowMessage(sender, now, NetAbusePolicy.EnvelopeCost(payload.Length)))
+            case WireKind.COMMAND when _gate.IsValidated(sender):
+                if (frame.Length - 1 <= CommandFrames.MAX_BYTES &&
+                    _gate.AllowMessage(sender, now, NetAbusePolicy.MessageCost(frame.Length)))
                 {
-                    _game?.Receive(sender, msgId, payload);
+                    _game?.Command(sender, frame.ToArray());
                 }
 
                 break;
@@ -174,22 +174,6 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
         Close(peerId, "admission rejected");
     }
 
-    public void Send<TMsg>(int peerId, in TMsg message) where TMsg : struct, INetMessage<TMsg>
-    {
-        if (_gate.IsValidated(peerId) && Envelope(in message) is { } frame)
-            SendTo(peerId, frame, Flags<TMsg>());
-    }
-
-    public void Broadcast<TMsg>(in TMsg message) where TMsg : struct, INetMessage<TMsg>
-    {
-        if (Envelope(in message) is not { } frame)
-            return;
-        foreach (int peerId in _gate.ValidatedPeers)
-        {
-            SendTo(peerId, frame, Flags<TMsg>());
-        }
-    }
-
     /// <summary>Drops a peer without waiting for it to leave.</summary>
     public void Disconnect(int peerId, string reason)
     {
@@ -199,19 +183,19 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
         Close(peerId, reason);
     }
 
-    public void SendSnapshot(int peerId, byte[] data, int ack)
+    public void SendFrame(int peerId, byte[] frame, bool isReliable)
     {
         if (!_gate.IsValidated(peerId))
             return;
-        byte[] frame = WireFrame.Snapshot(ack, data);
-        if (frame.Length > WireFrame.MAX_UNRELIABLE_BYTES && !_warnedLargeSnapshot)
+        if (!isReliable && frame.Length > WireFrame.MAX_UNRELIABLE_BYTES && !_warnedLargeFrame)
         {
+            _warnedLargeFrame = true;
             // GNS sends it reliably instead, which stalls everything behind it on loss.
-            _warnedLargeSnapshot = true;
-            _log.Warning("snapshot of {Bytes} bytes exceeds the unreliable limit of {Limit}",
+            _log.Warning("state frame of {Bytes} bytes exceeds the unreliable limit of {Limit}",
                 frame.Length, WireFrame.MAX_UNRELIABLE_BYTES);
         }
-        SendTo(peerId, frame, UNRELIABLE);
+
+        SendTo(peerId, frame, isReliable ? RELIABLE : UNRELIABLE);
     }
 
     /// <summary>GNS's smoothed round-trip time per validated peer.</summary>
@@ -222,36 +206,32 @@ public sealed class GnsServerTransport : IServerTransport, IServerAdmissionTrans
             .Select(p => new PeerPing(p.peerId, p.status!.Value.PingMs))
             .ToArray();
 
-    /// <summary>GNS only reports rates, so this multiplies them by the time since the last call.</summary>
+    public IPAddress? FindRemoteAddress(int peerId)
+    {
+        if (!_connectionByPeer.TryGetValue(peerId, out (GnsServer Server, uint Connection) peer))
+            return null;
+        return peer.Server.FindRemoteAddress(peer.Connection);
+    }
+
     public WireStats PopWireStats()
     {
         ulong now = _clock();
         double seconds = (now - _lastWireStatsMs) / 1000.0;
         _lastWireStatsMs = now;
         WireStats total = default;
-        foreach (GnsRealTimeStatus status in _connectionByPeer.Keys.Select(Status).OfType<GnsRealTimeStatus>())
+        foreach ((GnsServer server, uint connection) in _connectionByPeer.Values)
         {
+            if (server.Status(connection) is not { } status)
+                continue;
             total = new WireStats(
                 total.SentBytes + status.OutBytesPerSec * seconds,
                 total.RecvBytes + status.InBytesPerSec * seconds,
                 total.SentPackets + status.OutPacketsPerSec * seconds,
                 total.RecvPackets + status.InPacketsPerSec * seconds);
         }
+
         return total;
     }
-
-    private byte[]? Envelope<TMsg>(in TMsg message) where TMsg : struct, INetMessage<TMsg>
-    {
-        byte[] payload = TMsg.Serialize(in message);
-        if (payload.Length <= NetConfig.MAX_ENVELOPE_BYTES)
-            return WireFrame.Envelope(TMsg.MsgId, payload);
-        _log.Error("refused oversized outgoing {MessageName} ({Bytes} bytes)",
-            NetRegistry.NameOf(TMsg.MsgId), payload.Length);
-        return null;
-    }
-
-    private static GnsSend Flags<TMsg>() where TMsg : struct, INetMessage<TMsg> =>
-        TMsg.MsgChannel == NetChannel.RELIABLE ? RELIABLE : UNRELIABLE;
 
     private void SendTo(int peerId, byte[] frame, GnsSend flags)
     {

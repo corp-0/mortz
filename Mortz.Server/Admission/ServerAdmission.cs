@@ -1,8 +1,9 @@
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Identity;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
 using Mortz.Protocol.Net.Names;
-using Mortz.Protocol.Net.Roster;
 using Mortz.Server.Players;
 
 namespace Mortz.Server.Admission;
@@ -16,7 +17,8 @@ public interface IServerAdmissionTransport
     void Reject(int peerId, AdmissionRejected rejected);
 }
 
-public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissionTransport transport, Func<ulong> clock) : IDisposable
+public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissionTransport transport, Func<ulong> clock)
+    : IDisposable
 {
     private enum Stage { HELLO, PROOF, VERIFICATION, ADMITTED }
     private sealed class Connection(long generation, ulong deadline)
@@ -26,7 +28,7 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
         public Stage Stage;
         public ulong Deadline = deadline;
         public string Name = "";
-        public PlayerAppearance Appearance;
+        public Appearance Appearance;
         public AdmissionMode Mode;
         public ulong AccountId;
         public bool Reserved;
@@ -39,6 +41,8 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
     public int ReservedCount => _connections.Values.Count(connection => connection.Reserved && connection.Stage != Stage.ADMITTED);
     public int AdmittedCount => _connections.Values.Count(connection => connection.Stage == Stage.ADMITTED);
     public event Action<Player>? Admitted;
+
+    public Func<Player, int>? AssignPlayer { get; set; }
     public event Action<int>? Departed;
 
     public void Connected(int peerId, ulong now)
@@ -76,12 +80,13 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
             return;
         }
         connection.Attempt = 1;
-        if (hello.ProtocolVersion != NetConfig.PROTOCOL_VERSION || hello.SchemaHash != NetRegistry.SCHEMA_HASH)
+        if (hello.ProtocolVersion != NetConfig.PROTOCOL_VERSION || hello.SchemaHash != Registry.SCHEMA_HASH)
         {
             Reject(peerId, AdmissionRejection.INCOMPATIBLE);
             return;
         }
-        if (hello.Name == null || hello.Name.Length > NetConfig.MAX_NAME_LENGTH || !hello.Appearance.IsValid())
+        if (hello.Name == null || hello.Name.Length > NetConfig.MAX_NAME_LENGTH ||
+            !AppearanceLimits.Allows(hello.Appearance))
         {
             Reject(peerId, AdmissionRejection.INVALID_PROFILE);
             return;
@@ -164,11 +169,13 @@ public sealed class ServerAdmission(IAdmissionVerifier verifier, IServerAdmissio
     private void Accept(int peerId, Connection connection)
     {
         connection.Stage = Stage.ADMITTED;
-        transport.Accept(peerId, new AdmissionAccepted(connection.Attempt, connection.Mode));
         VerifiedAccount? account = connection.Mode == AdmissionMode.STEAM
             ? new VerifiedAccount(AccountProvider.STEAM, connection.AccountId)
             : null;
-        Admitted?.Invoke(new Player(peerId, connection.Name, connection.Appearance, account));
+        Player player = new(peerId, connection.Name, connection.Appearance, account);
+        int entity = AssignPlayer?.Invoke(player) ?? 0;
+        transport.Accept(peerId, new AdmissionAccepted(connection.Attempt, connection.Mode, entity));
+        Admitted?.Invoke(player);
     }
 
     public void Advance(ulong now)

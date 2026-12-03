@@ -6,8 +6,8 @@ using Mortz.Net.Gns;
 using Mortz.Protocol.Hosting;
 using Mortz.Protocol.Net;
 using Mortz.Server.Admission;
-using Mortz.Server.Diagnostics;
 using Mortz.Server.Discovery;
+using Mortz.Server.Host;
 using Mortz.Server.Platform;
 using Serilog;
 #if MORTZ_STEAM
@@ -20,6 +20,7 @@ namespace Mortz.Server.Hosting;
 public sealed partial class ServerProcess : IDisposable
 {
     private const string DEFAULT_MAP = "castlewars";
+    private const string SCENARIO_DIRECTORY = "data/scenarios";
 
     /// <summary>How long READY waits for the Steam login, so the host joins its own server verified.</summary>
     private const ulong LOGIN_WAIT_MS = 3_000;
@@ -32,7 +33,7 @@ public sealed partial class ServerProcess : IDisposable
 
     private GnsServerTransport? _transport;
     private ServerAdmission? _admission;
-    private GameServer? _server;
+    private ServerHost? _server;
     private ServerRuntime? _runtime;
     private ServerCapabilities _reportedCapabilities;
     private Task? _startupReport;
@@ -54,7 +55,7 @@ public sealed partial class ServerProcess : IDisposable
     private ulong NowMs => (ulong)_clock.ElapsedMilliseconds;
 
     partial void ConfigureE2E(ref double timescale, ref bool loopbackOnly);
-    partial void AttachE2E(List<object> diagnostics, ref IMatchControl control);
+    partial void AttachE2E(ServerHost host);
     partial void NotifyE2EListening(int gamePort, int queryPort);
     partial void DrainE2E(ref int? exitCode);
 
@@ -112,13 +113,12 @@ public sealed partial class ServerProcess : IDisposable
             boot.Name, gamePort, NetConfig.PROTOCOL_VERSION, boot.Map.DisplayName,
             boot.Map.Width, boot.Map.Height, SimConfig.TICK_RATE);
 
-        List<object> diagnostics = [];
-        IMatchControl control = new NullMatchControl();
-        AttachE2E(diagnostics, ref control);
         string version = typeof(ServerProcess).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        GameServer server = new(boot, transport, load.Maps, _log, control, version, diagnostics);
+        ServerHost server = new(boot, transport, load.Maps, new FileScenarioStore(SCENARIO_DIRECTORY),
+            ServerLog.For("host"), () => NowMs, version);
         _server = server;
+        AttachE2E(server);
         IAdmissionVerifier verifier = new GuestAdmissionVerifier();
         IServerPlatform? platform = null;
 #if MORTZ_STEAM
@@ -126,9 +126,11 @@ public sealed partial class ServerProcess : IDisposable
         platform = steam;
         verifier = steam.Verification;
 #endif
-        _admission = new ServerAdmission(verifier, transport, () => NowMs);
-        _admission.Admitted += server.Connect;
-        _admission.Departed += server.Disconnect;
+        _admission = new ServerAdmission(verifier, transport, () => NowMs)
+        {
+            AssignPlayer = server.Admit,
+        };
+        _admission.Departed += server.Depart;
         transport.Attach(_admission, server);
 
         _runtime = new ServerRuntime(platform,
@@ -198,7 +200,7 @@ public sealed partial class ServerProcess : IDisposable
         if (_transport == null || _server == null)
             return;
         _transport.Pump();
-        _server.Advance(new ServerTime(NowMs, _timescale / SimConfig.TICK_RATE));
+        _server.Step();
     }
 
     /// <summary>Everything that isn't the simulation, once per loop pass. Returns an exit code

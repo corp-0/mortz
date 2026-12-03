@@ -1,13 +1,19 @@
+using Mortz.Core.Match.Configuration;
 using Mortz.Core.Sim;
+using Mortz.Core.Sim.Modifiers;
+using Mortz.Core.Systems.Helpers;
 using Mortz.Core.Terrain;
 using Combat = Mortz.Core.Match.Configuration.Combat;
 
 namespace Mortz.E2E.Tests.Harness;
 
+/// <summary>What the solver needs to know about one player.</summary>
+public readonly record struct MortarAimPlayer(Vec2 Position, Vec2 Velocity, int Health);
+
 /// <summary>Everything the aim solver needs.</summary>
 public readonly record struct MortarAimQuery(
-    PlayerState Shooter,
-    PlayerState Victim,
+    MortarAimPlayer Shooter,
+    MortarAimPlayer Victim,
     Combat Combat,
     int ArenaWidth,
     int ArenaHeight);
@@ -21,11 +27,12 @@ public readonly record struct MortarAimSolution(
 
 /// <summary>
 /// Which aim byte hits. There are only 256 aims, so this flies every one of
-/// them through the real <see cref="MortarSim"/> and keeps the best rather
-/// than solving a parabola: the muzzle offset makes the launch point depend on
-/// the answer, fall speed is clamped, the shooter's velocity is inherited, and
-/// the angle has to land on one of 256 directions. Closed-form math would be
-/// wrong on all four counts, and would drift the day the physics changes.
+/// them through the server's own <see cref="ShellFlight"/> and keeps the best
+/// rather than solving a parabola: the muzzle offset makes the launch point
+/// depend on the answer, fall speed is clamped, the shooter's velocity is
+/// inherited, and the angle has to land on one of 256 directions. Closed-form
+/// math would be wrong on all four counts, and would drift the day the physics
+/// changes.
 ///
 /// Terrain is not consulted: the solution assumes a clear arc, which is why
 /// ties go to the flattest trajectory that still kills.
@@ -34,7 +41,7 @@ public static class MortarAimSolver
 {
     private const int AIM_COUNT = 256;
 
-    /// <summary>Matches MortarSim's own substep, so a fast shell cannot skip
+    /// <summary>Matches the flight's own substep, so a fast shell cannot skip
     /// past the victim between two sampled points.</summary>
     private const float SAMPLE_STEP = 4f;
 
@@ -43,8 +50,8 @@ public static class MortarAimSolver
         if (TrySolve(query, out MortarAimSolution solution))
             return solution;
 
-        Vec2 from = BodyCenter(query.Shooter);
-        Vec2 to = BodyCenter(query.Victim);
+        Vec2 from = FindBodyCenter(query.Shooter);
+        Vec2 to = FindBodyCenter(query.Victim);
         throw new ArgumentException(
             $"No aim reaches the victim: shooter body centre {from}, victim body centre {to}, " +
             $"{(to - from).Length():0.#} px apart in a {query.ArenaWidth}x{query.ArenaHeight} arena. " +
@@ -60,12 +67,13 @@ public static class MortarAimSolver
             Math.Max(1, query.ArenaHeight),
             (_, _) => false,
             (_, _) => false);
+        CombatSnapshot combat = query.Combat.ToSnapshot();
 
         solution = default;
         bool found = false;
         for (int aim = 0; aim < AIM_COUNT; aim++)
         {
-            if (!TryFly(query, open, (byte)aim, out MortarAimSolution candidate))
+            if (!TryFly(query, combat, open, (byte)aim, out MortarAimSolution candidate))
                 continue;
             // The flattest arc that still kills: least time in the air, least
             // that the ignored terrain can get in the way of.
@@ -78,29 +86,27 @@ public static class MortarAimSolver
     }
 
     private static bool TryFly(
-        in MortarAimQuery query, TerrainMask open, byte aim, out MortarAimSolution solution)
+        in MortarAimQuery query, CombatSnapshot combat, TerrainMask open, byte aim, out MortarAimSolution solution)
     {
         solution = default;
-        MortarState shell = WeaponSim.NewShell(
-            id: 0, spawnSeq: 0, query.Shooter, new PlayerInput(InputButtons.NONE, aim),
-            query.Combat);
+        (Vec2 at, Vec2 speed) = ShellFlight.Launch(query.Shooter.Position, query.Shooter.Velocity, aim, combat);
         // The muzzle can already be inside the victim.
-        if (Lethal(query, shell.Position, out int muzzleDamage))
+        if (IsLethal(query, combat, at, out int muzzleDamage))
         {
-            solution = new MortarAimSolution(aim, 0, shell.Position, muzzleDamage);
+            solution = new MortarAimSolution(aim, 0, at, muzzleDamage);
             return true;
         }
 
         for (int tick = 1; tick <= SimConfig.MORTAR_MAX_LIFETIME_TICKS; tick++)
         {
-            Vec2 previous = shell.Position;
-            MortarOutcome outcome = MortarSim.Tick(ref shell, open, query.Combat, SimConfig.DT);
-            if (Crosses(query, previous, shell.Position, out Vec2 at, out int damage))
+            Vec2 previous = at;
+            bool hasHit = ShellFlight.Fly(open, combat, MapZones.None, ref at, ref speed);
+            if (Crosses(query, combat, previous, at, out Vec2 sample, out int damage))
             {
-                solution = new MortarAimSolution(aim, tick, at, damage);
+                solution = new MortarAimSolution(aim, tick, sample, damage);
                 return true;
             }
-            if (outcome != MortarOutcome.FLYING)
+            if (hasHit)
                 return false;
         }
         return false;
@@ -109,7 +115,7 @@ public static class MortarAimSolver
     /// <summary>Walks the tick's travel in small steps, so the answer does not
     /// depend on how far a shell happens to move per tick.</summary>
     private static bool Crosses(
-        in MortarAimQuery query, Vec2 from, Vec2 to, out Vec2 at, out int damage)
+        in MortarAimQuery query, CombatSnapshot combat, Vec2 from, Vec2 to, out Vec2 at, out int damage)
     {
         Vec2 travel = to - from;
         float distance = travel.Length();
@@ -117,7 +123,7 @@ public static class MortarAimSolver
         for (int step = 1; step <= steps; step++)
         {
             Vec2 sample = from + travel * (step / (float)steps);
-            if (!Lethal(query, sample, out damage))
+            if (!IsLethal(query, combat, sample, out damage))
                 continue;
             at = sample;
             return true;
@@ -129,12 +135,12 @@ public static class MortarAimSolver
 
     /// <summary>Lethal, not merely damaging: the caller wants the victim dead,
     /// and the real blast falloff is the only honest judge of that.</summary>
-    private static bool Lethal(in MortarAimQuery query, Vec2 center, out int damage)
+    private static bool IsLethal(in MortarAimQuery query, CombatSnapshot combat, Vec2 center, out int damage)
     {
-        damage = BlastSim.Damage(query.Victim, center, query.Combat);
+        damage = Blast.FindDamage(query.Victim.Position, center, combat);
         return damage >= query.Victim.Health;
     }
 
-    private static Vec2 BodyCenter(in PlayerState player) =>
+    private static Vec2 FindBodyCenter(in MortarAimPlayer player) =>
         player.Position with { Y = player.Position.Y - SimConfig.PLAYER_HALF_HEIGHT };
 }

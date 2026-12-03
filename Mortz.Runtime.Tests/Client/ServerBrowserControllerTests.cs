@@ -1,4 +1,5 @@
 using Mortz.Client.Servers;
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Query;
 using Xunit;
@@ -8,7 +9,7 @@ namespace Mortz.Runtime.Tests.Client;
 public class ServerBrowserControllerTests
 {
     private static ServerInfo Info() => new("Test server", "deathmatch", "Arena", 0, 8,
-        true, true, 7777, NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH);
+        true, true, 7777, NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH);
 
     [Fact]
     public void OpenRefreshesFavoritesAndLanAndCloseIgnoresLateReplies()

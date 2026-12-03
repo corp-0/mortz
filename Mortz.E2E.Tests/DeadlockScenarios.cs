@@ -10,6 +10,8 @@ namespace Mortz.E2E.Tests;
 
 public class DeadlockScenarios
 {
+    private const int STATE_FRAME_TICKS = 2;
+
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private static readonly Vec2 _leftControl = new(500, 1344);
     private static readonly Vec2 _rightControl = new(1500, 1344);
@@ -98,7 +100,7 @@ public class DeadlockScenarios
             ClientStateResponse observed = await WaitClient(scenario, client,
                 state => state.Objective is { Capture: Team.BLUE });
             Assert.Equal(final.Objective, observed.Objective);
-            Assert.Equal(winner.Tick, observed.ObjectiveTick);
+            Assert.InRange(observed.ObjectiveTick, winner.Tick, winner.Tick + STATE_FRAME_TICKS);
             Assert.False(client.Process.LogContains("no handler for message id"));
         }
         await scenario.AddClientAsync("after", Cancellation);

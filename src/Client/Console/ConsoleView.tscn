@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/Client/Console/ConsoleView.cs" id="1_view"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.03137255, 0.03137255, 0.03137255, 0.96)
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+corner_detail = 5
+
+[node name="ConsoleView" type="PanelContainer" node_paths=PackedStringArray("_input", "_suggestions", "_log")]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 360.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+script = ExtResource("1_view")
+_input = NodePath("Rows/Input")
+_suggestions = NodePath("Rows/Suggestions")
+_log = NodePath("Rows/Log")
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Log" type="RichTextLabel" parent="Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+text = "> get me
+12 Gilles body
+Health  Value 100
+> set me Health {\"Value\": 1}
+set me Health
+> spawn bomb 400 120 0 0
+SpawnTemplate refused: There is no template bomb; try shell."
+scroll_following = true
+context_menu_enabled = true
+selection_enabled = true
+
+[node name="Input" type="LineEdit" parent="Rows"]
+layout_mode = 2
+placeholder_text = "help"
+keep_editing_on_text_submit = true
+caret_blink = true
+
+[node name="Suggestions" type="ItemList" parent="Rows"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+focus_mode = 0
+item_count = 4
+max_columns = 0
+same_column_width = true
+icon_mode = 0
+icon_scale = 0.0
+item_0/text = "Health"
+item_1/text = "Position"
+item_2/text = "Velocity"
+item_3/text = "Aim"

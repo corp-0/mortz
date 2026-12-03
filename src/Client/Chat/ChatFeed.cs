@@ -6,18 +6,17 @@ using Mortz.Protocol.Net;
 
 namespace Mortz.Client.Chat;
 
-/// <summary>Renders one <see cref="ClientChat"/>'s entries as child controls,
 /// newest last.</summary>
 public partial class ChatFeed : VBoxContainer
 {
-    private ClientChat _chat = null!;
+    private SessionChat _chat = null!;
 
     /// <summary>Raised for the line a live entry appends, not during rebuilds.</summary>
     public event Action<Control>? LineAdded;
 
     public event Action? Rebuilt;
 
-    public void Bind(ClientChat chat)
+    public void Bind(SessionChat chat)
     {
         _chat = chat;
         this.Subscribe(() => chat.LineAdded += OnEntryAdded, () => chat.LineAdded -= OnEntryAdded);

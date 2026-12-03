@@ -2,8 +2,7 @@ using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Net;
-using Mortz.Core.Features;
+using Mortz.Client.Session;
 using Mortz.Core.Match.Events;
 using Mortz.Extensions;
 
@@ -39,11 +38,10 @@ public partial class GameAnnouncer : Node
     public const int SUICIDE_MOCK_COUNT = 3;
 
     [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private IAnnouncementDirector Director => Scope.Feature<IAnnouncementDirector>();
+    private IAnnouncementDirector Director => this.DependOn<IAnnouncementDirector>();
 
     [Dependency]
-    private INetwork Network => this.DependOn<INetwork>();
+    private ClientSession Session => this.DependOn<ClientSession>();
 
     [Dependency]
     private ISfx Sfx => this.DependOn<ISfx>();
@@ -69,7 +67,7 @@ public partial class GameAnnouncer : Node
 
     private void OnBatch(IReadOnlyList<Announcement> batch)
     {
-        foreach (Cue cue in Plan(batch, Network.LocalPeerId))
+        foreach (Cue cue in Plan(batch, Session.Player?.Id.Value ?? 0))
         {
             _queue.Push(cue, _clock);
         }

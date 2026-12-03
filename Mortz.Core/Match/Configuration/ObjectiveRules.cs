@@ -1,4 +1,3 @@
-using Mortz.Core.Match.Objectives;
 using Mortz.Core.Sim.Modifiers;
 
 namespace Mortz.Core.Match.Configuration;
@@ -16,14 +15,9 @@ public abstract class ObjectiveRules
 
 public partial class NoObjectiveRules : ObjectiveRules;
 
-public sealed partial record NoObjectiveRulesSnapshot
-{
-    public override MatchObjective Create(MapZones zones) => NoObjective.Instance;
-}
+public sealed partial record NoObjectiveRulesSnapshot;
 
 public abstract record ObjectiveRulesSnapshot
 {
     public abstract ObjectiveRules ToMutable();
-
-    public abstract MatchObjective Create(MapZones zones);
 }

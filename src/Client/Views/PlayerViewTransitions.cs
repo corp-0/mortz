@@ -1,4 +1,4 @@
-using Mortz.Core.Sim;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -10,21 +10,21 @@ public static class PlayerViewTransitions
     private const int LOCAL_DASH_CORRECTION_SLACK = 5;
 
     public static PlayerViewTransition Between(
-        in PlayerState previous,
-        in PlayerState next,
+        in RenderBody previous,
+        in RenderBody next,
         bool isLocal)
     {
         PlayerViewTransition transitions = PlayerViewTransition.NONE;
         if (previous.ParryTicks == 0 && next.ParryTicks > 0)
             transitions |= PlayerViewTransition.PARRY_RAISED;
-        bool wasReloading = previous is { ReloadTicks: > 0, Health: > 0 };
-        bool isReloading = next is { ReloadTicks: > 0, Health: > 0 };
+        bool wasReloading = previous is { ReloadTicks: > 0, IsAlive: true };
+        bool isReloading = next is { ReloadTicks: > 0, IsAlive: true };
         if (isReloading && (!wasReloading || next.Ammo > previous.Ammo))
             transitions |= PlayerViewTransition.SHELL_RELOAD_STARTED;
         if (wasReloading && !isReloading)
             transitions |= PlayerViewTransition.RELOAD_STOPPED;
         int dashRise = isLocal ? LOCAL_DASH_CORRECTION_SLACK : 1;
-        if (next.DashCooldown - previous.DashCooldown >= dashRise)
+        if (next.DashCooldownTicks - previous.DashCooldownTicks >= dashRise)
             transitions |= PlayerViewTransition.DASHED;
         if (next.Health < previous.Health)
             transitions |= PlayerViewTransition.TOOK_DAMAGE;

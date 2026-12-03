@@ -1,4 +1,5 @@
 using Mortz.Client.Servers;
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Query;
 using Xunit;
@@ -9,7 +10,7 @@ public class InternetDiscoveryTests
 {
     private static readonly ServerEndpoint _endpoint = new("192.0.2.1", 17000, 27000);
     private static ServerInfo Info() => new("Public", "deathmatch", "Arena", 3, 8, true, true,
-        17000, NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH);
+        17000, NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH);
     private static InternetServer Steam(ServerEndpoint endpoint, ulong account) => new(endpoint, account, Info(), 20);
     private const string SERVER_ID = "00112233445566ff";
     private static readonly ServerEndpoint _fakeIp = new("169.254.10.1", 40000);

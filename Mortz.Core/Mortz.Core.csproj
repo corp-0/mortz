@@ -16,6 +16,12 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
+    <PackageReference Include="fennecs" Version="0.7.3" PrivateAssets="compile;build;analyzers;contentfiles" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MortzServer" />
+    <InternalsVisibleTo Include="Mortz.Client" />
+    <InternalsVisibleTo Include="Mortz.Runtime.Tests" />
   </ItemGroup>
   <!-- Install the pre-commit hook on first build; set HUSKY=0 to skip (CI, exports) -->
   <Target Name="HuskyInstall" AfterTargets="Restore;CollectPackageReferences" Condition="'$(HUSKY)' != '0'">

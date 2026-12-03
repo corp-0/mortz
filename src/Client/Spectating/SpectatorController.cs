@@ -2,13 +2,11 @@ using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Chat;
-using Mortz.Client.Match;
-using Mortz.Client.Net;
-using Mortz.Client.Players;
-using Mortz.Client.Replication;
-using Mortz.Core.Features;
+using Mortz.Client.Presentation;
+using Mortz.Client.Session;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Participation;
-using Mortz.Core.Match.Scoring;
 using Mortz.Core.Sim;
 using Mortz.Extensions;
 
@@ -21,17 +19,12 @@ public partial class SpectatorController : Node
     [Export] private SpectatorHud _hud = null!;
 
     [Dependency]
-    private INetwork Network => this.DependOn<INetwork>();
+    private ClientSession Session => this.DependOn<ClientSession>();
 
-    [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientPlayers Players => Scope.Feature<ClientPlayers>();
-    private ClientMatchState MatchState => Scope.Feature<ClientMatchState>();
-
-    private readonly List<int> _targets = [];
+    private readonly List<EntityId> _targets = [];
     private MatchParticipation _participation = MatchParticipation.Active;
     private Vector2 _fallback;
-    private int? _targetPeerId;
+    private EntityId? _targetPeerId;
     private bool _replayActive;
     private bool _matchEnded;
 
@@ -43,45 +36,35 @@ public partial class SpectatorController : Node
         _camera.GlobalPosition = fallback;
     }
 
-    public void OnResolved()
-    {
-        _participation = MatchState.Participation;
-        _matchEnded = MatchState.Winner != null;
-        this.Subscribe(() => MatchState.ParticipationChanged += OnParticipationChanged,
-            () => MatchState.ParticipationChanged -= OnParticipationChanged);
-        this.Subscribe(() => MatchState.WinnerChanged += OnWinnerChanged,
-            () => MatchState.WinnerChanged -= OnWinnerChanged);
-        ApplyPresentation();
-    }
+    public void OnResolved() => ApplyPresentation();
 
-    private void OnParticipationChanged(MatchParticipation next)
+    private void Follow(MatchParticipation next)
     {
+        if (next == _participation)
+            return;
         _participation = next;
         if (next.Activity != MatchActivity.SPECTATING)
             _targetPeerId = null;
         ApplyPresentation();
     }
 
-    /// <summary>Once the match ends nobody respawns, so the winner banner takes
-    /// over from the respawn countdown.</summary>
-    private void OnWinnerChanged(Victor? winner)
-    {
-        if (winner == null)
-            return;
-        _matchEnded = true;
-        _hud.HideStatus();
-    }
-
-    public void Present(IReadOnlyList<RenderPlayer> players, Vector2? localPosition,
+    public void Present(IReadOnlyList<RenderBody> players, Vector2? localPosition,
         int newestTick)
     {
+        Follow(Participation.Read(Session.Player));
+        if (!_matchEnded && Session.World.FindSingle<MatchPhase>()?.Entity.FindTarget<Winner>() is not null)
+        {
+            _matchEnded = true;
+            _hud.HideStatus();
+        }
+
         if (_matchEnded)
             return;
         _targets.Clear();
-        foreach (RenderPlayer player in players)
+        foreach (RenderBody player in players)
         {
-            if (player.PeerId != Network.LocalPeerId && player.Simulation.IsAlive)
-                _targets.Add(player.PeerId);
+            if (player.Player != Session.Player?.Id && player.IsAlive)
+                _targets.Add(player.Player);
         }
         _targets.Sort();
 
@@ -127,31 +110,32 @@ public partial class SpectatorController : Node
             Cycle(1);
     }
 
-    private void PresentSpectator(IReadOnlyList<RenderPlayer> players, float? seconds)
+    private void PresentSpectator(IReadOnlyList<RenderBody> players, float? seconds)
     {
-        if (_targetPeerId is not int target || !_targets.Contains(target))
+        if (_targetPeerId is not { } target || !_targets.Contains(target))
             _targetPeerId = _targets.Count > 0 ? _targets[0] : null;
-        if (_targetPeerId is not int selected)
+        if (_targetPeerId is not { } selected)
         {
             _camera.GlobalPosition = _fallback;
             _hud.ShowSpectating("", seconds, canCycle: false);
             return;
         }
-        foreach (RenderPlayer player in players)
+        foreach (RenderBody player in players)
         {
-            if (player.PeerId != selected)
+            if (player.Player != selected)
                 continue;
-            _camera.GlobalPosition = player.Simulation.BodyCenter.ToVector2();
+            _camera.GlobalPosition = player.BodyCenter.ToVector2();
             break;
         }
-        _hud.ShowSpectating(Players.NameOf(selected), seconds, _targets.Count > 1);
+        string name = Session.World[selected].Find<PlayerName>()?.Value ?? "";
+        _hud.ShowSpectating(name, seconds, _targets.Count > 1);
     }
 
     private void Cycle(int direction)
     {
         if (_targets.Count < 2)
             return;
-        int current = _targetPeerId is int peerId ? _targets.IndexOf(peerId) : -1;
+        int current = _targetPeerId is { } peerId ? _targets.IndexOf(peerId) : -1;
         int next = (current + direction + _targets.Count) % _targets.Count;
         _targetPeerId = _targets[next];
     }

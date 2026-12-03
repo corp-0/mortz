@@ -1,7 +1,6 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Protocol.Net;
 
 namespace Mortz.Client.Menus;
 
@@ -17,20 +16,10 @@ public partial class Lobby : Control
     [Export] private Button _readyButton = null!;
 
     private bool _localReady;
-    private int _generation;
-
-    [Dependency] private IClientSender Sender => this.DependOn<IClientSender>();
-
 
     public override void _Notification(int what) => this.Notify(what);
 
-    public void Initialize(int generation) => _generation = generation;
-
-    public void OnResolved()
-    {
-        this.Provide();
-        new PhaseReadyMsg(_generation).SendToServer(Sender);
-    }
+    public void OnResolved() => this.Provide();
 
     public void OnReadyPressed()
     {

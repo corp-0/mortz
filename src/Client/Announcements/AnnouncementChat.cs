@@ -3,7 +3,6 @@ using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Chat;
 using Mortz.Client.Ui;
-using Mortz.Core.Features;
 using Mortz.Core.Match.Events;
 using Mortz.Core.Match.Teams;
 using Mortz.Core.Text;
@@ -15,10 +14,9 @@ namespace Mortz.Client.Announcements;
 [Meta(typeof(IAutoNode))]
 public partial class AnnouncementChat : Node
 {
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
+    [Dependency] private IAnnouncementDirector Director => this.DependOn<IAnnouncementDirector>();
 
-    private IAnnouncementDirector Director => Scope.Feature<IAnnouncementDirector>();
-    private ClientChat Chat => Scope.Feature<ClientChat>();
+    [Dependency] private SessionChat Chat => this.DependOn<SessionChat>();
 
     private readonly VariantPicker _picker = new();
 

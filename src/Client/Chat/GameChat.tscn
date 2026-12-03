@@ -74,5 +74,5 @@ script = ExtResource("2_feed")
 [node name="Input" type="LineEdit" parent="Margin/Column" unique_id=1070351102]
 visible = false
 layout_mode = 2
-placeholder_text = "Chat or /help"
+placeholder_text = "Chat"
 max_length = 512

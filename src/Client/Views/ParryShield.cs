@@ -1,6 +1,5 @@
 using Godot;
-using Mortz.Client.Replication;
-using Mortz.Core.Sim;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -11,14 +10,14 @@ public partial class ParryShield : PlayerVfx
 
     private float _radius;
 
-    public override void Configure(PlayerStats stats)
+    public override void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
-        _radius = stats.ParryRadius;
+        Visible = player.ParryTicks > 0;
+        if (Mathf.IsEqualApprox(_radius, player.ParryRadius))
+            return;
+        _radius = player.ParryRadius;
         QueueRedraw();
     }
-
-    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions) =>
-        Visible = player.Simulation.ParryTicks > 0;
 
     public override void _Draw() =>
         DrawArc(Vector2.Zero, _radius, 0, MathF.Tau, 48, _color, 2f, antialiased: true);

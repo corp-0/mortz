@@ -1,6 +1,7 @@
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
-using Mortz.Protocol.Net.Roster;
 
 namespace Mortz.Client.Session;
 
@@ -12,7 +13,8 @@ public interface IClientAdmissionTransport
     void Proof(SteamProof proof);
 }
 
-public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTransport transport, Func<ulong> clock) : IDisposable
+public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTransport transport, Func<ulong> clock)
+    : IDisposable
 {
     private IClientTicket? _ticket;
     private ulong _deadline;
@@ -23,18 +25,18 @@ public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTran
     private AdmissionMode _mode;
     public ClientAdmissionStage Stage { get; private set; }
     public AdmissionMode? AcceptedMode => Stage == ClientAdmissionStage.ADMITTED ? _mode : null;
+    public int AcceptedPlayer { get; private set; }
     public event Action<AdmissionMode>? Accepted;
     public event Action<AdmissionRejection>? Rejected;
 
-    public void Begin(string name, PlayerAppearance appearance, ulong now, ulong knownRecipient = 0)
+    public void Begin(string name, Appearance appearance, ulong now, ulong knownRecipient = 0)
     {
         Reset();
         _knownRecipient = knownRecipient;
         _steam = tickets.Available;
         _deadline = AdmissionLimits.Deadline(now, AdmissionLimits.CLIENT_MS);
         Stage = ClientAdmissionStage.OFFER;
-        transport.Hello(new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, name, _steam,
-            appearance));
+        transport.Hello(new AdmissionHello(NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH, name, _steam, appearance));
     }
 
     public void Offer(AdmissionOffer offer, ulong now)
@@ -98,6 +100,7 @@ public class ClientAdmission(IClientTicketProvider tickets, IClientAdmissionTran
             return;
         }
         Stage = ClientAdmissionStage.ADMITTED;
+        AcceptedPlayer = accepted.Player;
         Accepted?.Invoke(_mode);
     }
 

@@ -1,7 +1,8 @@
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Core.Identity;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
-using Mortz.Protocol.Net.Roster;
 using Mortz.Server.Admission;
 using Mortz.Server.Players;
 using Xunit;
@@ -366,8 +367,8 @@ public class AdmissionTests
     }
 
     [Theory]
-    [InlineData(PlayerAppearance.HELMET_COUNT, 0, 0, "name")]
-    [InlineData(0, PlayerAppearance.BODY_COUNT, 0, "name")]
+    [InlineData(AppearanceLimits.HELMET_COUNT, 0, 0, "name")]
+    [InlineData(0, AppearanceLimits.BODY_COUNT, 0, "name")]
     [InlineData(0, 0, 200, "name")]
     [InlineData(0, 0, 0, "1234567890123456789012345")]
     [InlineData(0, 0, 0, null)]
@@ -375,7 +376,7 @@ public class AdmissionTests
     {
         using Fixture f = new();
         f.Admission.Connected(2, 0);
-        PlayerAppearance appearance = new((byte)helmet, (byte)body, (ArmorColor)armorColor);
+        Appearance appearance = new((byte)helmet, (byte)body, (ArmorColor)armorColor);
         f.Admission.Hello(2, Fixture.Hello with { Appearance = appearance, Name = name! }, 0);
         Assert.Equal(AdmissionRejection.INVALID_PROFILE, Assert.Single(f.Rejections).Reason);
         Assert.Equal(0, f.Admission.ReservedCount);
@@ -410,7 +411,7 @@ public class AdmissionTests
 
     public class Fixture : RecordingTransport, IDisposable
     {
-        public static readonly AdmissionHello Hello = new(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "player", true);
+        public static readonly AdmissionHello Hello = new(NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH, "player", true);
         public readonly Backend Backend = new();
         public readonly VerificationSessions Sessions;
         public readonly ServerAdmission Admission;

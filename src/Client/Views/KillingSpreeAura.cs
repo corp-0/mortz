@@ -1,6 +1,6 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 using Mortz.Core.Match.Events;
 
 namespace Mortz.Client.Views;
@@ -40,9 +40,9 @@ public partial class KillingSpreeAura : PlayerVfx
         _glint.Attach(rig);
     }
 
-    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    public override void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
-        ShowMagnitude(player.Presentation.KillingSpreeMagnitude);
+        ShowMagnitude(player.Streak);
         Vector2 position = _rig.GlobalPosition;
         Vector2 movement = _previousPosition is Vector2 previous ? position - previous : Vector2.Zero;
         _previousPosition = position;

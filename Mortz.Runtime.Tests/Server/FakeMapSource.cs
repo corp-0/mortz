@@ -1,4 +1,4 @@
-using Mortz.Server.Content;
+using Mortz.Core.Terrain;
 
 namespace Mortz.Runtime.Tests.Server;
 

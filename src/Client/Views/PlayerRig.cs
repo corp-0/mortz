@@ -1,6 +1,5 @@
 using Godot;
 using Mortz.Core.Sim;
-using Mortz.Protocol.Net.Roster;
 
 namespace Mortz.Client.Views;
 
@@ -14,10 +13,10 @@ public partial class PlayerRig : Node2D
 
     public override void _Ready() => _aimPivot.Visible = _showLauncher;
 
-    public void Wear(PlayerAppearance appearance)
+    public void Wear(int helmet, int body)
     {
-        _helmet.Frame = appearance.Helmet;
-        _body.Frame = appearance.Body;
+        _helmet.Frame = helmet;
+        _body.Frame = body;
     }
 
     public void Aim(byte aim)

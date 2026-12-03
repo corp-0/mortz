@@ -1,4 +1,5 @@
 using Mortz.Client.Servers;
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Query;
 using Xunit;
@@ -34,7 +35,7 @@ public class ServerBrowserMetadataTests
         ServerEndpoint endpoint = new("127.0.0.1", 7777);
         list.ApplyReply(endpoint, Info() with { MetadataValid = false }, 10);
         Assert.Equal(ServerStatus.UNKNOWN, list.Find(endpoint)!.Status);
-        list.ApplyReply(endpoint, Info() with { SchemaHash = NetRegistry.SCHEMA_HASH ^ 1 }, 10);
+        list.ApplyReply(endpoint, Info() with { SchemaHash = Registry.SCHEMA_HASH ^ 1 }, 10);
         Assert.Equal(ServerStatus.INCOMPATIBLE, list.Find(endpoint)!.Status);
     }
 
@@ -54,5 +55,5 @@ public class ServerBrowserMetadataTests
     }
 
     private static ServerInfo Info() => new("Server", "deathmatch", "duel", 1, 8, true, true,
-        7777, NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, NetConfig.GAME_APP_ID);
+        7777, NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH, NetConfig.GAME_APP_ID);
 }

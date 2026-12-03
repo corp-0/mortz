@@ -1,7 +1,5 @@
 using Mortz.Client.Announcements;
-using Mortz.Core.Match.Scoring;
 using Mortz.Core.Match.Teams;
-using Mortz.Protocol.Net.Match;
 
 namespace Mortz.Client.Debug;
 
@@ -12,18 +10,16 @@ public sealed class FakeAnnouncementDirector : IAnnouncementDirector
 
     public MatchPointState? MatchPoint { get; private set; }
 
-    public void Fire(params GameEventMsg[] events) =>
-        BatchReady?.Invoke(AnnouncementDirector.Describe(events, DebugName, DebugTeam));
+    public void Fire(params JudgedEvent[] events) =>
+        BatchReady?.Invoke(AnnouncementBatches.Describe(events, DebugName, DebugTeam));
 
-    public void SetMatchPoint(MatchPoint? state)
+    public void SetMatchPoint(MatchPointState? state)
     {
-        MatchPoint = state is MatchPoint held
-            ? AnnouncementDirector.Describe(held, DebugName, DebugTeam)
-            : null;
+        MatchPoint = state;
         MatchPointChanged?.Invoke(MatchPoint);
     }
 
-    private static string DebugName(int id) => $"Player {id}";
+    public static string DebugName(int id) => $"Player {id}";
 
     /// <summary>Nobody has a side in the debug scene.</summary>
     private static Team? DebugTeam(int id) => null;

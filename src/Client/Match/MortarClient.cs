@@ -2,78 +2,74 @@ using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Logging;
-using Mortz.Client.Net;
 using Mortz.Client.Replay;
-using Mortz.Client.Replication;
+using Mortz.Client.Session;
 using Mortz.Client.Views;
-using Mortz.Core.Features;
-using Mortz.Core.Sim;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Extensions;
-using Serilog;
 
 namespace Mortz.Client.Match;
 
 [Meta(typeof(IAutoNode))]
 public partial class MortarClient : Node
 {
-    private static readonly ILogger _log = MortzLog.For("client");
-
-    [Export] private LocalPlayerController _localPlayer = null!;
-    [Export] private MortarViewManager _views = null!;
-    [Export] private FinalKillReplay _finalKillReplay = null!;
-
-    [Dependency] private INetwork Network => this.DependOn<INetwork>();
-
-    [Dependency] private ISfx Sfx => this.DependOn<ISfx>();
-
-    [Dependency] private GameMap Map => this.DependOn<GameMap>();
-
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientMatchRuntime Runtime => Scope.Feature<ClientMatchRuntime>();
-
-    public override void _Notification(int what) => this.Notify(what);
-
     // Successive parries climb a pentatonic scale, louder each step since
     // pitching up thins the sound.
     private static readonly float[] _parryPitches =
         Array.ConvertAll([0, 2, 4, 7, 9, 12], st => Mathf.Pow(2f, st / 12f));
 
     private const float PARRY_GAIN_DB_PER_STEP = 1f;
+    private const double PARRY_CHAIN_SECONDS = 2;
 
-    private readonly Dictionary<ushort, int> _parriesByMortar = new();
+    [Export] private LocalPlayerController _localPlayer = null!;
+    [Export] private MortarViewManager _views = null!;
+    [Export] private FinalKillReplay _finalKillReplay = null!;
+
+    [Dependency] private ISfx Sfx => this.DependOn<ISfx>();
+
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
+
+    private int _parryStep;
+    private double _sinceParry = double.MaxValue;
+
     public MortarViewManager ViewManager => _views;
 
-    public void OnResolved() => this.Subscribe(() => Runtime.MortarChanged += OnMortarChanged,
-        () => Runtime.MortarChanged -= OnMortarChanged);
-    public IReadOnlyList<RenderMortar> SampleRemoteMortars() => Runtime.Mortars.Render();
+    public override void _Notification(int what) => this.Notify(what);
 
-    private void OnMortarChanged(SimWorld.MortarEvent change)
+    public void OnResolved() =>
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
+
+    public override void _Process(double delta) => _sinceParry += delta;
+
+    private void OnWorldChanged(Dirty changed)
     {
-        MortarState state = change.State;
-        switch (change.Kind)
+        foreach (EntityId id in changed.Spawns)
         {
-            case SimWorld.MortarEventKind.SPAWN:
-                if (state.FiredBy != Network.LocalPeerId)
-                    Sfx.PlayAt(Sfx.Sounds.MortarFire, new Vector2(state.Position.X, state.Position.Y));
-                break;
-            case SimWorld.MortarEventKind.DEFLECT:
-                PlayParrySound(state);
-                break;
-            case SimWorld.MortarEventKind.END:
-                _parriesByMortar.Remove(state.Id);
-                break;
+            Entity entity = Session.World[id];
+            if (id.Value < 0 || !entity.TryGet(out Position position))
+                continue;
+            if (IsFiredByOther(entity) && !changed.IsProjection)
+                Sfx.PlayAt(Sfx.Sounds.MortarFire, position.Value.ToVector2());
+            if (entity.Has<Deflection>())
+                PlayParrySound(position.Value.ToVector2());
         }
     }
 
-    private void PlayParrySound(in MortarState state)
+    private bool IsFiredByOther(Entity entity)
     {
-        int step = _parriesByMortar.GetValueOrDefault(state.Id);
-        _parriesByMortar[state.Id] = step + 1;
-        step = Math.Min(step, _parryPitches.Length - 1);
-        Sfx.PlayAt(Sfx.Sounds.ParrySuccess,
-            new Vector2(state.Position.X, state.Position.Y),
-            _parryPitches[step], step * PARRY_GAIN_DB_PER_STEP);
+        if (!entity.Has<ShellSeq>())
+            return false;
+        return entity.FindTarget<Shooter>() != Session.Player;
     }
 
+    private void PlayParrySound(Vector2 at)
+    {
+        if (_sinceParry > PARRY_CHAIN_SECONDS)
+            _parryStep = 0;
+        _sinceParry = 0;
+        int step = Math.Min(_parryStep, _parryPitches.Length - 1);
+        _parryStep++;
+        Sfx.PlayAt(Sfx.Sounds.ParrySuccess, at, _parryPitches[step], step * PARRY_GAIN_DB_PER_STEP);
+    }
 }

@@ -1,5 +1,7 @@
-using Mortz.Core.Match;
+using Mortz.Core.Match.Configuration;
 using Mortz.Core.Sim;
+using Mortz.Core.Sim.Modifiers;
+using Mortz.Core.Systems.Helpers;
 using Mortz.Core.Terrain;
 using Mortz.E2E.Tests.Harness;
 using Xunit;
@@ -7,8 +9,8 @@ using Combat = Mortz.Core.Match.Configuration.Combat;
 
 namespace Mortz.E2E.Tests;
 
-/// <summary>Every assertion re-flies the answer through the real MortarSim.
-/// Only ever checked against the sim it has to agree with.</summary>
+/// <summary>Every assertion re-flies the answer through the server's shell flight.
+/// Only ever checked against the flight it has to agree with.</summary>
 public class MortarAimSolverTests
 {
     private const int ARENA_WIDTH = 4000;
@@ -17,44 +19,38 @@ public class MortarAimSolverTests
 
     private static readonly Combat _combat = new();
 
-    private static PlayerState Player(float x, float y, Vec2 velocity = default) => new()
-    {
-        PeerId = 1,
-        Position = new Vec2(x, y),
-        Velocity = velocity,
-        Health = (byte)_combat.MaxHealth,
-    };
+    private static MortarAimPlayer Player(float x, float y, Vec2 velocity = default) =>
+        new(new Vec2(x, y), velocity, _combat.MaxHealth);
 
-    private static MortarAimQuery Query(PlayerState shooter, PlayerState victim) =>
+    private static MortarAimQuery Query(MortarAimPlayer shooter, MortarAimPlayer victim) =>
         new(shooter, victim, _combat, ARENA_WIDTH, ARENA_HEIGHT);
 
-    /// <summary>Fires the solved aim through MortarSim over open ground and
-    /// reports the blast damage the victim actually takes.</summary>
+    /// <summary>Fires the solved aim through the server's shell flight over open
+    /// ground and reports the blast damage the victim actually takes.</summary>
     private static int FlyAndMeasure(in MortarAimQuery query, byte aim)
     {
         TerrainMask open = new(ARENA_WIDTH, ARENA_HEIGHT, (_, _) => false, (_, _) => false);
-        MortarState shell = WeaponSim.NewShell(
-            id: 0, spawnSeq: 0, query.Shooter, new PlayerInput(InputButtons.NONE, aim),
-            query.Combat);
-        int best = BlastSim.Damage(query.Victim, shell.Position, query.Combat);
+        CombatSnapshot combat = query.Combat.ToSnapshot();
+        (Vec2 at, Vec2 speed) = ShellFlight.Launch(query.Shooter.Position, query.Shooter.Velocity, aim, combat);
+        int best = Blast.FindDamage(query.Victim.Position, at, combat);
         for (int tick = 0; tick < SimConfig.MORTAR_MAX_LIFETIME_TICKS; tick++)
         {
-            Vec2 previous = shell.Position;
-            MortarOutcome outcome = MortarSim.Tick(ref shell, open, query.Combat, SimConfig.DT);
-            Vec2 travel = shell.Position - previous;
+            Vec2 previous = at;
+            bool hasHit = ShellFlight.Fly(open, combat, MapZones.None, ref at, ref speed);
+            Vec2 travel = at - previous;
             int steps = Math.Max(1, (int)MathF.Ceiling(travel.Length() / 4f));
             for (int step = 1; step <= steps; step++)
             {
-                best = Math.Max(best, BlastSim.Damage(
-                    query.Victim, previous + travel * (step / (float)steps), query.Combat));
+                best = Math.Max(best, Blast.FindDamage(
+                    query.Victim.Position, previous + travel * (step / (float)steps), combat));
             }
-            if (outcome != MortarOutcome.FLYING)
+            if (hasHit)
                 break;
         }
         return best;
     }
 
-    private static void AssertHits(PlayerState shooter, PlayerState victim)
+    private static void AssertHits(MortarAimPlayer shooter, MortarAimPlayer victim)
     {
         MortarAimQuery query = Query(shooter, victim);
 
@@ -121,7 +117,7 @@ public class MortarAimSolverTests
     [Fact]
     public void InheritedVelocityActuallyChangesTheAnswer()
     {
-        PlayerState victim = Player(1200, GROUND_Y);
+        MortarAimPlayer victim = Player(1200, GROUND_Y);
         MortarAimQuery still = Query(Player(800, GROUND_Y), victim);
         MortarAimQuery sprinting = Query(Player(800, GROUND_Y, new Vec2(0, -600)), victim);
 
@@ -166,8 +162,8 @@ public class MortarAimSolverTests
     [Fact]
     public void AnUnreachableTargetThrowsNamingBothEnds()
     {
-        PlayerState shooter = Player(100, GROUND_Y);
-        PlayerState victim = Player(3900, GROUND_Y);
+        MortarAimPlayer shooter = Player(100, GROUND_Y);
+        MortarAimPlayer victim = Player(3900, GROUND_Y);
 
         ArgumentException exception = Assert.Throws<ArgumentException>(
             () => MortarAimSolver.Solve(Query(shooter, victim)));
@@ -181,15 +177,15 @@ public class MortarAimSolverTests
     {
         // "Lethal" is measured against health, so a victim no single blast can
         // finish has no answer at any range, not a near miss.
-        PlayerState shooter = Player(500, GROUND_Y);
-        PlayerState armoured = Player(560, GROUND_Y) with
+        MortarAimPlayer shooter = Player(500, GROUND_Y);
+        MortarAimPlayer armoured = Player(560, GROUND_Y) with
         {
-            Health = (byte)(_combat.MortarDamage + 1),
+            Health = _combat.MortarDamage + 1,
         };
 
         Assert.False(MortarAimSolver.TrySolve(Query(shooter, armoured), out _));
         Assert.True(MortarAimSolver.TrySolve(
-            Query(shooter, Player(560, GROUND_Y) with { Health = (byte)_combat.MortarDamage }),
+            Query(shooter, Player(560, GROUND_Y) with { Health = _combat.MortarDamage }),
             out _));
     }
 
@@ -198,18 +194,18 @@ public class MortarAimSolverTests
     {
         // The rim only does BlastEdgeDamage, so lowering health widens the set
         // of arcs that count as a kill.
-        PlayerState shooter = Player(500, GROUND_Y);
+        MortarAimPlayer shooter = Player(500, GROUND_Y);
         int reachable = 0;
         int lethalToFullHealth = 0;
         for (int aim = 0; aim < 256; aim++)
         {
-            PlayerState wounded = Player(1100, GROUND_Y) with
+            MortarAimPlayer wounded = Player(1100, GROUND_Y) with
             {
-                Health = (byte)_combat.BlastEdgeDamage,
+                Health = _combat.BlastEdgeDamage,
             };
             if (FlyAndMeasure(Query(shooter, wounded), (byte)aim) >= wounded.Health)
                 reachable++;
-            PlayerState healthy = Player(1100, GROUND_Y);
+            MortarAimPlayer healthy = Player(1100, GROUND_Y);
             if (FlyAndMeasure(Query(shooter, healthy), (byte)aim) >= healthy.Health)
                 lethalToFullHealth++;
         }
@@ -224,8 +220,8 @@ public class MortarAimSolverTests
         // Zero gravity makes straight shots. Answer must be the direct bearing.
         // A solver reading SimConfig instead of Combat would lob.
         Combat floaty = new() { MortarGravity = 0 };
-        PlayerState shooter = Player(500, GROUND_Y);
-        PlayerState victim = Player(1100, GROUND_Y);
+        MortarAimPlayer shooter = Player(500, GROUND_Y);
+        MortarAimPlayer victim = Player(1100, GROUND_Y);
         MortarAimQuery query = new(shooter, victim, floaty, ARENA_WIDTH, ARENA_HEIGHT);
 
         MortarAimSolution solution = MortarAimSolver.Solve(query);

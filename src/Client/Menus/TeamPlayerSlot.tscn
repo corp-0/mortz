@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://src/Client/Ui/MortzTheme.tres" id="1_xvn7g"]
+[ext_resource type="StyleBox" path="res://src/Client/Menus/PlayerSlotPanel.tres" id="2_7idkc"]
+[ext_resource type="Script" path="res://src/Client/Menus/TeamPlayerSlot.cs" id="3_fbjwg"]
+
+[node name="TeamPlayerSlot" type="PanelContainer" unique_id=867355371 node_paths=PackedStringArray("_name", "_wins", "_readyDot", "_swap")]
+custom_minimum_size = Vector2(0, 44)
+offset_right = 300.0
+offset_bottom = 44.0
+tooltip_text = "Player (you)
+... ms"
+theme = ExtResource("1_xvn7g")
+theme_override_styles/panel = ExtResource("2_7idkc")
+script = ExtResource("3_fbjwg")
+_name = NodePath("Margin/Row/Name")
+_wins = NodePath("Margin/Row/Wins")
+_readyDot = NodePath("Margin/Row/ReadyDot")
+_swap = NodePath("Margin/Row/Swap")
+
+[node name="Margin" type="MarginContainer" parent="." unique_id=1086432639]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="Row" type="HBoxContainer" parent="Margin" unique_id=552456997]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Margin/Row" unique_id=447478273]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Player (you)"
+text_overrun_behavior = 3
+
+[node name="Wins" type="Label" parent="Margin/Row" unique_id=925028501]
+modulate = Color(0.9843137, 0.7490196, 0.1411765, 1)
+custom_minimum_size = Vector2(30, 0)
+layout_mode = 2
+text = "0W"
+horizontal_alignment = 2
+
+[node name="ReadyDot" type="Label" parent="Margin/Row" unique_id=2012489895]
+modulate = Color(0.5803922, 0.6392157, 0.7215686, 1)
+layout_mode = 2
+text = "●"
+horizontal_alignment = 2
+
+[node name="Swap" type="Button" parent="Margin/Row" unique_id=551994238]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+text = "SWAP"
+
+[connection signal="pressed" from="Margin/Row/Swap" to="." method="OnSwapPressed"]

@@ -1,12 +1,15 @@
 #if TOOLS
 using Mortz.Client.Match;
+using Mortz.Client.Session;
 
 namespace Mortz.Client.E2E;
 
-/// <summary>What the in-match probe talks to. Provided by ClientMain, so the
-/// probe never checks a flag.</summary>
 public interface IE2EClientBridge
 {
+    void AttachSession(ClientSession session);
+
+    void DetachSession();
+
     void AttachMatch(GameView view, LocalPlayerController player);
 
     void DetachMatch();

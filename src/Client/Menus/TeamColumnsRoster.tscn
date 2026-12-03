@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://bcyg5w5ortt37"]
 
 [ext_resource type="Script" uid="uid://dsfwyq2pxofq8" path="res://src/Client/Menus/TeamColumnsRoster.cs" id="1_roster"]
+[ext_resource type="PackedScene" path="res://src/Client/Menus/TeamPlayerSlot.tscn" id="2_umlrf"]
+[ext_resource type="PackedScene" path="res://src/Client/Menus/JoinSlot.tscn" id="3_xwtrn"]
 
 [node name="TeamColumnsRoster" type="ScrollContainer" unique_id=2102943893 node_paths=PackedStringArray("_team1Header", "_team2Header", "_team1Slots", "_team2Slots", "_unassigned")]
 anchors_preset = 15
@@ -15,6 +17,8 @@ _team2Header = NodePath("Column/Teams/Team2/Header")
 _team1Slots = NodePath("Column/Teams/Team1/Slots")
 _team2Slots = NodePath("Column/Teams/Team2/Slots")
 _unassigned = NodePath("Column/Unassigned")
+_slotScene = ExtResource("2_umlrf")
+_joinSlotScene = ExtResource("3_xwtrn")
 
 [node name="Column" type="VBoxContainer" parent="." unique_id=694171219]
 layout_mode = 2

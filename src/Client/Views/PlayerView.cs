@@ -1,8 +1,8 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Players;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 using Mortz.Client.Ui;
+using Mortz.Core.Components;
 using Mortz.Core.Match.Teams;
 using Mortz.Core.Sim;
 using Mortz.Extensions;
@@ -28,17 +28,9 @@ public partial class PlayerView : Node2D
     [Export] private PlayerVfxPipeline _vfx = null!;
 
     private bool _isLocal;
-    private RenderPlayer? _previous;
+    private RenderBody? _previous;
 
     public void Attach(ISfx sfx) => _vfx.Attach(_rig, sfx);
-
-    /// <summary>Called before the first Apply (PlayerViewManager does) and again
-    /// whenever this player's replicated stats change.</summary>
-    public void Configure(PlayerStats stats)
-    {
-        _reloadBar.Configure(stats);
-        _vfx.Configure(stats);
-    }
 
     /// <summary>Only remote players wear a nameplate; you know who you are.</summary>
     public void SetIsLocal(bool isLocal)
@@ -49,11 +41,11 @@ public partial class PlayerView : Node2D
 
     /// <summary>Nameplates wear the team color; body tint stays free for the
     /// hit flash. No team means the neutral color, as when teams turn off.</summary>
-    public void ShowIdentity(ClientPlayer player)
+    public void ShowIdentity(string name, Team? team, Appearance appearance)
     {
-        _nameplate.Text = player.Name;
-        _nameplate.Modulate = player.Team is Team team ? TeamColors.For(team) : Colors.White;
-        _rig.Wear(player.Appearance);
+        _nameplate.Text = name;
+        _nameplate.Modulate = team is Team side ? TeamColors.For(side) : Colors.White;
+        _rig.Wear(appearance.Helmet, appearance.Body);
     }
 
     // Everyone sees the chat balloon, including the typist.
@@ -70,24 +62,24 @@ public partial class PlayerView : Node2D
 
     public void SetSimBoxVisible(bool visible) => _simBox.Visible = visible;
 
-    public void Apply(in RenderPlayer next, bool playTransitions = true)
+    public void Apply(in RenderBody next, bool playTransitions = true)
     {
-        PlayerState player = next.Simulation;
+        RenderBody player = next;
         PlayerViewTransition transitions = PlayerViewTransition.NONE;
-        if (playTransitions && _previous is RenderPlayer previous)
-            transitions = PlayerViewTransitions.Between(previous.Simulation, player, _isLocal);
+        if (playTransitions && _previous is RenderBody previous)
+            transitions = PlayerViewTransitions.Between(previous, player, _isLocal);
 
         // Dead = gibbed: no body to show. Position keeps tracking so the local
         // player's camera lingers on the death spot until the respawn.
         Visible = player.IsAlive;
         _rig.Visible = SpawnProtectedSpriteVisible(player.SpawnImmunityTicks);
-        _reloadBar.Apply(player.Ammo, player.ReloadTicks);
+        _reloadBar.Apply(player.Ammo, player.MaxAmmo, player.ReloadTicks, player.ReloadPerShellTicks);
         Position = player.BodyCenter.ToVector2();
         _rig.Aim(player.Aim);
         _vfx.Apply(next, transitions);
         _previous = next;
     }
 
-    private static bool SpawnProtectedSpriteVisible(byte immunityTicks) =>
+    private static bool SpawnProtectedSpriteVisible(int immunityTicks) =>
         immunityTicks == 0 || (immunityTicks / IMMUNITY_FLICKER_TICKS & 1) == 0;
 }

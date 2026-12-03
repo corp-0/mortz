@@ -1,7 +1,6 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
-using Mortz.Core.Sim;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -19,7 +18,6 @@ public partial class BleedingEffect : PlayerVfx
 
     private readonly RandomNumberGenerator _random = new();
     private bool _active;
-    private byte _maxHealth;
     private float _untilBurst;
 
     public override void _Ready()
@@ -35,11 +33,9 @@ public partial class BleedingEffect : PlayerVfx
         _wounds.SetShaderParameter("seed", _random.RandfRange(0f, 1000f));
     }
 
-    public override void Configure(PlayerStats stats) => _maxHealth = stats.MaxHealth;
-
-    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    public override void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
-        SetActive(player.Simulation.IsAtCriticalHealth(_maxHealth));
+        SetActive(player.IsAtCriticalHealth);
         if (_active)
             _wounds.Follow();
     }

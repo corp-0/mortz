@@ -1,4 +1,5 @@
 using Mortz.Content;
+using Mortz.Core.Terrain;
 using Serilog;
 
 namespace Mortz.Server.Content;
@@ -14,6 +15,16 @@ public sealed class CatalogMapSource(ContentCatalog catalog, ILogger log) : IMap
         }
         MapDecodeResult result = MapDecoder.Decode(resolved.Winner);
         ContentLog.Print(log, result.Diagnostics);
-        return result.Map is DecodedMap map ? MapSnapshot.From(map) : null;
+        return result.Map is DecodedMap map ? new MapSnapshot
+        {
+            MapId = map.MapId,
+            DisplayName = map.DisplayName,
+            Hash = map.Hash,
+            Width = map.Width,
+            Height = map.Height,
+            SpawnPoints = map.SpawnPoints,
+            Zones = map.Zones,
+            InitialTerrain = map.InitialTerrain,
+        } : null;
     }
 }

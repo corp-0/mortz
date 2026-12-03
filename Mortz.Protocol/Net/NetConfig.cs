@@ -5,13 +5,8 @@ namespace Mortz.Protocol.Net;
 
 public static class NetConfig
 {
-    public const int BROADCAST_PEER_ID = 0;
     public const int SERVER_PEER_ID = 1;
-    public const int PROTOCOL_VERSION = 56;
-
-    public const ulong PHASE_READY_TIMEOUT_MS = 30_000;
-
-    public const int MAX_LOADING_MESSAGES = 256;
+    public const int PROTOCOL_VERSION = 58;
 
     public const int DEFAULT_PORT = 7777;
     public const uint GAME_APP_ID = 5016960;
@@ -22,40 +17,11 @@ public static class NetConfig
     public const int MAX_SERVER_NAME_LENGTH = 40;
     public const int MAX_CHAT_BYTES = ChatLimits.MAX_BYTES;
     public const int MAX_CHAT_HISTORY = 100;
-    public const int MAX_CHAT_COMMAND_ARGS = ChatLimits.MAX_COMMAND_ARGS;
-    public const int MAX_LOBBY_MAPS = 256;
-    public const int MAX_LOBBY_MODES = 64;
 
-    /// <summary>Hard protocol limits applied before generated payloads allocate.</summary>
-    // Large terrain state is chunked separately; ordinary envelopes stay small.
-    public const int MAX_ENVELOPE_BYTES = 64 * 1024;
+    /// <summary>Hard protocol limits applied before payloads allocate.</summary>
+    public const int MAX_MESSAGE_BYTES = 64 * 1024;
     public const int MAX_STRING_BYTES = 4 * 1024;
-    public const int MAX_BYTE_ARRAY_BYTES = MAX_ENVELOPE_BYTES;
-    public const int MAX_ARRAY_ELEMENTS = 64 * 1024;
-    public const int TERRAIN_CHUNK_BYTES = 12 * 1024;
-    public const int MAX_TERRAIN_SYNC_BYTES = 4 * 1024 * 1024;
-    public const int MAX_TERRAIN_SYNC_CHUNKS =
-        (MAX_TERRAIN_SYNC_BYTES + TERRAIN_CHUNK_BYTES - 1) / TERRAIN_CHUNK_BYTES;
-
-    public const int ADMIN_CHALLENGE_TIMEOUT_MS = 10_000;
-
-    /// <summary>
-    /// A snapshot is broadcast every N simulation ticks. 30 Hz halves both
-    /// payload and per-packet framing cost vs every tick; interpolation hides
-    /// the gap. Real-session data: 60 Hz uncompressed burned ~10 MB in 15 min.
-    /// </summary>
-    public const int TICKS_PER_SNAPSHOT = 2;
-
-    /// <summary>Shells simulate locally between compact authoritative
-    /// corrections. Lifecycle events are reliable and immediate.</summary>
-    public const int TICKS_PER_MORTAR_CORRECTION = 12; // 5 Hz
-
-    /// <summary>
-    /// How far in the past remote entities are rendered, in ticks (~67 ms =
-    /// 2 snapshot intervals of loss/jitter margin). If real-internet tests
-    /// show remote hitching on jittery links, raise this or make it adaptive.
-    /// </summary>
-    public const int INTERPOLATION_DELAY_TICKS = 4;
+    public const int MAX_BYTE_ARRAY_BYTES = MAX_MESSAGE_BYTES;
 
     /// <summary>
     /// The client sends an input packet every N simulation ticks. Redundancy

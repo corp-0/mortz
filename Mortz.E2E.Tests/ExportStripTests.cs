@@ -79,9 +79,7 @@ public sealed class ExportStripTests
     private static readonly string[] _serverStrippedTypes =
     [
         "E2EDispatcher",
-        "ServerE2EHandler",
-        "ServerE2EEvents",
-        "E2EMatchControl",
+        "HostE2EHandler",
     ];
 
     [Fact]

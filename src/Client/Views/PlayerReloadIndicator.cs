@@ -1,16 +1,11 @@
 using Godot;
-using Mortz.Core.Sim;
 
 namespace Mortz.Client.Views;
 
 /// <summary>Presentation and range policy for the per-shell reload progress.</summary>
 public partial class PlayerReloadIndicator : ProgressBar
 {
-    private PlayerStats _stats = null!;
-
-    public void Configure(PlayerStats stats) => _stats = stats;
-
-    public void Apply(byte ammo, byte reloadTicks)
+    public void Apply(int ammo, int maxAmmo, int reloadTicks, int reloadPerShellTicks)
     {
         if (reloadTicks == 0)
         {
@@ -20,9 +15,9 @@ public partial class PlayerReloadIndicator : ProgressBar
         if (!Visible)
         {
             MinValue = ammo;
-            MaxValue = _stats.MaxAmmo;
+            MaxValue = maxAmmo;
             Visible = true;
         }
-        Value = ammo + 1.0 - (double)reloadTicks / _stats.ReloadPerShellTicks;
+        Value = ammo + 1.0 - (double)reloadTicks / reloadPerShellTicks;
     }
 }

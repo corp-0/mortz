@@ -1,5 +1,6 @@
 using Mortz.Content;
 using Mortz.Core.Match.Configuration;
+using Mortz.Core.Terrain;
 using Mortz.Protocol.Net;
 using Mortz.Server.Content;
 using Serilog;
@@ -73,10 +74,20 @@ public static class ServerBootLoader
             Seed = Random.Shared.Next(),
             NetStats = args.HasFlag("--net-stats"),
             AllowJoinInProgress = allowJoinInProgress,
+            Cheats = AreCheatsOn(args),
             SteamPublic = steamPublic,
             ServerId = steamPublic ? ServerIdentity.Load(SERVER_ID_FILE, log) : "",
         };
         return new ServerBootLoad(boot, maps);
+    }
+
+    private static bool AreCheatsOn(CommandLine args)
+    {
+#if MORTZ_E2E
+        return true;
+#else
+        return args.HasFlag("--cheats");
+#endif
     }
 
     private static bool TryPort(CommandLine args, string flag, int fallback, int min, out int port)

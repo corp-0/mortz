@@ -15,7 +15,7 @@ public class ConfigCodecGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(context.CompilationProvider, (output, compilation) =>
         {
             AttributeData? marker = compilation.Assembly.GetAttributes().FirstOrDefault(attribute =>
-                attribute.AttributeClass?.ToDisplayString() == "Mortz.Protocol.Configuration.ConfigCodecsAttribute");
+                attribute.AttributeClass?.ToDisplayString() == "Mortz.Core.Match.Configuration.ConfigCodecsAttribute");
             if (marker?.ConstructorArguments.FirstOrDefault().Value is not INamedTypeSymbol root)
                 return;
             HashSet<string> emitted = [];
@@ -94,7 +94,7 @@ public class ConfigCodecGenerator : IIncrementalGenerator
         source.AppendLine($"    public static {name} FromBytes(byte[] data)\n    {{\n        using global::System.IO.MemoryStream stream = new(data, writable: false);\n        using global::System.IO.BinaryReader reader = new(stream);");
         if (cases.Length > 0)
         {
-            source.AppendLine("        string id = reader.ReadString();\n        byte[] payload = ReadSegment(reader);\n        if (stream.Position != stream.Length)\n            throw new global::System.IO.InvalidDataException(\"Trailing configuration variant bytes.\");\n        return id switch\n        {");
+            source.AppendLine("        string id = global::Mortz.Core.Ecs.ComponentIo.ReadString(reader);\n        byte[] payload = ReadSegment(reader);\n        if (stream.Position != stream.Length)\n            throw new global::System.IO.InvalidDataException(\"Trailing configuration variant bytes.\");\n        return id switch\n        {");
             foreach (AttributeData item in cases)
             {
                 string id = SymbolDisplay.FormatLiteral((string)item.ConstructorArguments[0].Value!, true);
@@ -143,7 +143,7 @@ public class ConfigCodecGenerator : IIncrementalGenerator
             SpecialType.System_Int32 => "reader.ReadInt32()",
             SpecialType.System_Single => "reader.ReadSingle()",
             SpecialType.System_Double => "reader.ReadDouble()",
-            SpecialType.System_String => "reader.ReadString()",
+            SpecialType.System_String => "global::Mortz.Core.Ecs.ComponentIo.ReadString(reader)",
             _ => throw new InvalidOperationException($"Unsupported config wire type {type}"),
         };
 }

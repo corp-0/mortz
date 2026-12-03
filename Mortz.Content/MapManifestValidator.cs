@@ -1,6 +1,7 @@
 using Mortz.Core.Match.Teams;
 using Mortz.Core.Sim;
 using Mortz.Core.Sim.Modifiers;
+using Mortz.Core.Terrain;
 
 namespace Mortz.Content;
 
@@ -14,7 +15,7 @@ public readonly record struct MapDimensions(int Width, int Height)
 {
     public const int MIN_WIDTH = 320;
     public const int MIN_HEIGHT = 240;
-    public const int MAX_SIZE = 8192;
+    public const int MAX_SIZE = TerrainSync.MAX_MAP_SIDE;
 }
 
 public static class MapManifestValidator

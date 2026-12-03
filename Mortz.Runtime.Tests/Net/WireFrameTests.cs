@@ -1,40 +1,14 @@
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
+using Mortz.Core.Identity;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
-using Mortz.Protocol.Net.Roster;
 using Xunit;
 
 namespace Mortz.Runtime.Tests.Net;
 
 public class WireFrameTests
 {
-    [Fact]
-    public void EnvelopeRoundTrips()
-    {
-        byte[] frame = WireFrame.Envelope(513, [1, 2, 3]);
-
-        Assert.True(WireFrame.TryReadEnvelope(frame, out ushort msgId, out byte[] payload));
-        Assert.Equal(513, msgId);
-        Assert.Equal([1, 2, 3], payload);
-    }
-
-    [Fact]
-    public void OversizedEnvelopeIsRejected()
-    {
-        byte[] frame = WireFrame.Envelope(1, new byte[NetConfig.MAX_ENVELOPE_BYTES + 1]);
-
-        Assert.False(WireFrame.TryReadEnvelope(frame, out _, out _));
-    }
-
-    [Fact]
-    public void SnapshotRoundTrips()
-    {
-        byte[] frame = WireFrame.Snapshot(-7, [9, 8]);
-
-        Assert.True(WireFrame.TryReadSnapshot(frame, out int ack, out byte[] data));
-        Assert.Equal(-7, ack);
-        Assert.Equal([9, 8], data);
-    }
-
     [Fact]
     public void InputsOverTheLimitAreRejected()
     {
@@ -48,18 +22,17 @@ public class WireFrameTests
     [Fact]
     public void KindsDoNotCrossDecode()
     {
-        byte[] snapshot = WireFrame.Snapshot(1, [1]);
+        byte[] inputs = WireFrame.Inputs([1]);
 
-        Assert.False(WireFrame.TryReadEnvelope(snapshot, out _, out _));
-        Assert.False(WireFrame.TryReadInputs(snapshot, 100, out _));
-        Assert.Null(AdmissionWire.DecodeFromClient(snapshot));
+        Assert.False(WireFrame.TryUnwrap(inputs, WireKind.COMMAND, 100, out _));
+        Assert.Null(AdmissionWire.DecodeFromClient(inputs));
         Assert.Equal((WireKind)0, WireFrame.KindOf([]));
     }
 
     [Fact]
     public void ClientAdmissionFramesRoundTrip()
     {
-        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, NetRegistry.SCHEMA_HASH, "Gil", true, new PlayerAppearance(3, 2, ArmorColor.BRONZE));
+        var hello = new AdmissionHello(NetConfig.PROTOCOL_VERSION, Registry.SCHEMA_HASH, "Gil", true, new Appearance(3, 2, ArmorColor.BRONZE));
 
         Assert.Equal(hello, AdmissionWire.DecodeFromClient(AdmissionWire.Encode(hello)));
         var proof = (SteamProof)AdmissionWire.DecodeFromClient(AdmissionWire.Encode(new SteamProof(2, 77UL, [5, 6])))!;

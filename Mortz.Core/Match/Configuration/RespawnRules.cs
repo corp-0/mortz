@@ -1,4 +1,3 @@
-using Mortz.Core.Match.Respawning;
 using Mortz.Core.Sim;
 using Mortz.Core.Ui;
 
@@ -26,14 +25,14 @@ public sealed partial record FixedRespawnRulesSnapshot
 {
     public int DelayTicks => (int)(Delay * SimConfig.TICK_RATE);
 
-    public override RespawnStrategy Create() => new FixedRespawnStrategy(DelayTicks);
+    public override int? ReturnDelay(int previousDeaths) => Math.Max(1, DelayTicks);
 }
 
 public partial class NoRespawnRules : RespawnRules;
 
 public sealed partial record NoRespawnRulesSnapshot
 {
-    public override RespawnStrategy Create() => new NoRespawnStrategy();
+    public override int? ReturnDelay(int previousDeaths) => null;
 }
 
 public partial class EscalatingRespawnRules : RespawnRules
@@ -64,12 +63,18 @@ public partial class EscalatingRespawnRules : RespawnRules
 
 public sealed partial record EscalatingRespawnRulesSnapshot
 {
-    public override RespawnStrategy Create() => new EscalatingRespawnStrategy(this);
+    public override int? ReturnDelay(int previousDeaths) => DelayTicks((ulong)previousDeaths);
+
+    public int DelayTicks(ulong previousDeaths)
+    {
+        double seconds = Math.Min(MaximumDelay, BaseDelay + (double)Increase * previousDeaths);
+        return Math.Max(1, (int)((float)seconds * SimConfig.TICK_RATE));
+    }
 }
 
 public abstract record RespawnRulesSnapshot
 {
     public abstract RespawnRules ToMutable();
 
-    public abstract RespawnStrategy Create();
+    public abstract int? ReturnDelay(int previousDeaths);
 }

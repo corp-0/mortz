@@ -111,11 +111,11 @@ public class NetworkPolicyTests
     }
 
     [Fact]
-    public void EnvelopeCost_IsByteWeighted()
+    public void MessageCost_IsByteWeighted()
     {
-        Assert.Equal(1, NetAbusePolicy.EnvelopeCost(0));
-        Assert.Equal(2, NetAbusePolicy.EnvelopeCost(4096));
-        Assert.True(NetAbusePolicy.EnvelopeCost(NetConfig.MAX_ENVELOPE_BYTES) > 16);
+        Assert.Equal(1, NetAbusePolicy.MessageCost(0));
+        Assert.Equal(2, NetAbusePolicy.MessageCost(4096));
+        Assert.True(NetAbusePolicy.MessageCost(NetConfig.MAX_MESSAGE_BYTES) > 16);
     }
 
     [Fact]

@@ -1,8 +1,6 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Admin;
-using Mortz.Client.Hooks;
 using Mortz.Client.Hosting;
 using Mortz.Client.Logging;
 using Mortz.Client.Match;
@@ -10,13 +8,12 @@ using Mortz.Client.Menus;
 using Mortz.Client.Net;
 using Mortz.Client.Servers;
 using Mortz.Client.Settings;
-using Mortz.Core.Terrain;
+using Mortz.Core.Commands;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Protocol.Hosting;
 using Mortz.Protocol.Net;
 using Mortz.Protocol.Net.Admission;
-using Mortz.Protocol.Net.Lobby;
-using Mortz.Protocol.Net.Sim;
-using Mortz.Protocol.Terrain;
 using Serilog;
 using CryptoRandom = System.Security.Cryptography.RandomNumberGenerator;
 
@@ -30,10 +27,6 @@ namespace Mortz.Client.Session;
 /// one client.</summary>
 [Meta(typeof(IAutoNode))]
 public partial class ClientSessionController : Node, ISessionExit,
-    IHandle<LobbyLoadMsg>,
-    IHandle<LobbyWaitMsg>,
-    IHandle<MatchLoadMsg>,
-    IHandle<TerrainChunkMsg>,
     IProvide<ISessionExit>, IProvide<ServerBrowserController>
 {
     private static readonly ILogger _log = MortzLog.For("client");
@@ -47,7 +40,7 @@ public partial class ClientSessionController : Node, ISessionExit,
     [Export] private PackedScene _menuScene = null!;
 
     private readonly ClientConnectionAttempt _connection = new(CONNECT_RETRIES);
-    private readonly ClientSession _session = new();
+    private readonly SessionLifecycle _session = new();
     [Dependency] private ClientSettings Settings => this.DependOn<ClientSettings>();
     [Dependency] private IClientTicketProvider Tickets => this.DependOn<IClientTicketProvider>();
     [Dependency] private IInternetDiscovery Discovery => this.DependOn<IInternetDiscovery>();
@@ -58,8 +51,9 @@ public partial class ClientSessionController : Node, ISessionExit,
     private int _joinGeneration;
     private ClientAdmission? _admission;
     private ServerBrowserController? _browser;
-    private PendingMatchEntry? _pendingMatch;
     private ConnectedSession? _connectedSession;
+    private GameView? _gameView;
+    private EntityId? _gameViewMatch;
     private Lobby? _lobby;
     private MainMenu? _menu;
     private string? _pendingLocalAdminPassword;
@@ -232,7 +226,7 @@ public partial class ClientSessionController : Node, ISessionExit,
             ReturnToMenu("", stopLocalServer: true);
     }
 
-    public void OnReadyToggled(bool ready) => new SetReadyMsg(ready).SendToServer(Network);
+    public void OnReadyToggled(bool ready) => _connectedSession?.Session.Send(new SetReady(ready));
 
     public void LeaveSession(string reason) => ReturnToMenu(reason, stopLocalServer: true);
 
@@ -245,8 +239,6 @@ public partial class ClientSessionController : Node, ISessionExit,
         Network.Connected += OnConnected;
         Network.ConnectionFailed += OnConnectionFailed;
         Network.Disconnected += OnDisconnected;
-        Network.Router.Add(this);
-        Network.SnapshotReceived += ReceiveSnapshot;
         _subscribed = true;
     }
 
@@ -261,8 +253,6 @@ public partial class ClientSessionController : Node, ISessionExit,
         Network.Connected -= OnConnected;
         Network.ConnectionFailed -= OnConnectionFailed;
         Network.Disconnected -= OnDisconnected;
-        Network.Router.Remove(this);
-        Network.SnapshotReceived -= ReceiveSnapshot;
         _subscribed = false;
     }
 
@@ -278,7 +268,6 @@ public partial class ClientSessionController : Node, ISessionExit,
         _joinGeneration++;
         _browser?.Close();
         _connection.Start(address, port, playerName);
-        _pendingMatch = null;
         _menu?.SetStatus($"Connecting to {address}:{port}...");
         _log.Information("connecting to {Address}:{Port}", address, port);
         TryConnect();
@@ -353,7 +342,7 @@ public partial class ClientSessionController : Node, ISessionExit,
     private void OnAdmitted(AdmissionMode mode)
     {
         Network.MarkClientAdmitted();
-        CreateConnectedSession();
+        CreateConnectedSession(_admission!.AcceptedPlayer);
         _menu?.SetStatus("Entering game...");
         _log.Information("admitted as {Mode}, peer id {PeerId}", mode, Network.LocalPeerId);
     }
@@ -364,160 +353,109 @@ public partial class ClientSessionController : Node, ISessionExit,
         ReturnToMenu(AdmissionReasons.Describe(reason), stopLocalServer: true);
     }
 
-    public void Handle(in LobbyWaitMsg message)
+    private void OnWorldChanged(Dirty changed) => PresentScreen();
+
+    private void PresentScreen()
     {
-        if (message.Generation < Network.Router.MatchGeneration)
+        if (_connectedSession is not { } connected || connected.Session.Player is not { } player)
+            return;
+        World world = connected.Session.World;
+        if (world.FindSingle<MatchPhase>() is not (Entity match, _))
         {
+            UnmountMatch();
+            EnterLobby();
             return;
         }
+
+        if (_gameView is not null && _gameViewMatch == match.Id)
+            return;
+        UnmountMatch();
+        bool isSeated = player.Body is not null;
+        if (!player.Has<Loading>() && !isSeated && !player.Has<Spectator>())
+        {
+            WaitForLobby();
+            return;
+        }
+
+        if (!_session.TryBeginMatchLoad() || !_session.TryEnterMatch())
+            return;
+#if TOOLS
+        if (E2ELaunch.ScreenLoadDelayMs > 0)
+        {
+            DelayMatchEntry(match.Id);
+            return;
+        }
+#endif
+        MountMatch(match);
+    }
+
+    private void WaitForLobby()
+    {
         if (!_session.TryWaitForLobby())
-        {
             return;
-        }
-        _pendingMatch = null;
-        _connectedSession?.Connection.CloseMatch();
-        Network.Router.MatchGeneration = message.Generation;
         DisposeLobby();
         CreateMenu(autoStartIntro: false);
         _menu!.ShowHome();
         _menu.SetStatus("Match ended. Waiting for the lobby...");
     }
 
-    public void Handle(in LobbyLoadMsg message)
+    private void EnterLobby()
     {
-        if (message.Generation < Network.Router.MatchGeneration)
+        if (_lobby is not null)
             return;
-        bool returningFromMatch = _session.Stage is
-            ClientSessionStage.LOADING_MATCH or ClientSessionStage.PLAYING;
         if (!_session.TryEnterLobby())
             return;
-        if (returningFromMatch)
-        {
-            _connectedSession?.Connection.CloseMatch();
-            _pendingMatch = null;
-        }
-        Network.Router.MatchGeneration = message.Generation;
         DisposeMenu();
-        CreateLobby(message.Generation);
-    }
-
-    public void Handle(in MatchLoadMsg message)
-    {
-        if (message.Generation < Network.Router.MatchGeneration)
-            return;
-        if (!_session.TryBeginMatchLoad())
-            return;
-        if (!PendingMatchEntry.TryCreate(message, out PendingMatchEntry? bootstrap,
-                out string error))
-        {
-            RejectMatchLoad(error);
-            return;
-        }
-
-        _log.Information("map '{Map}' verified", bootstrap!.Map.DisplayName);
-        Network.Router.MatchGeneration = message.Generation;
-        _pendingMatch = bootstrap;
-    }
-
-    public void Handle(in TerrainChunkMsg message)
-    {
-        if (_pendingMatch is not PendingMatchEntry pending)
-            return;
-        TerrainChunkResult result = pending.Terrain.Accept(message);
-        if (result.State is TerrainChunkState.IGNORED or TerrainChunkState.WAITING)
-            return;
-        if (result.State == TerrainChunkState.REJECTED)
-        {
-            RejectMatchLoad(result.Error);
-            return;
-        }
-
-        EnterMatch(pending, result.Data!);
-    }
-
-    private void EnterMatch(PendingMatchEntry entry, byte[] terrainData)
-    {
-        if (_connectedSession == null || !_session.TryEnterMatch())
-            return;
-#if TOOLS
-        if (E2ELaunch.ScreenLoadDelayMs > 0)
-        {
-            DelayMatchEntry(entry, terrainData);
-            return;
-        }
-#endif
-        MountMatch(entry, terrainData);
+        CreateLobby();
     }
 
 #if TOOLS
-    private void DelayMatchEntry(PendingMatchEntry entry, byte[] terrainData)
+    private void DelayMatchEntry(EntityId matchId)
     {
         GetTree().CreateTimer(E2ELaunch.ScreenLoadDelayMs / 1000.0).Timeout += () =>
         {
-            if (IsInstanceValid(this) && IsInsideTree() && _pendingMatch == entry && _connectedSession != null)
-                MountMatch(entry, terrainData);
+            if (!IsInstanceValid(this) || !IsInsideTree() || _connectedSession is not { } connected)
+                return;
+            if (connected.Session.World.FindSingle<MatchPhase>() is (Entity match, _) && match.Id == matchId &&
+                _gameView is null)
+                MountMatch(match);
         };
     }
 #endif
 
-    private void MountMatch(PendingMatchEntry entry, byte[] terrainData)
+    private void MountMatch(Entity match)
     {
-        if (_connectedSession is not ConnectedSession connectedSession)
+        if (_connectedSession is not ConnectedSession connected)
             return;
-        TerrainMask mask = entry.Map.BuildMask();
-        try
+        MapChoice choice = match.Get<MapChoice>();
+        if (connected.Maps.FindPackage(choice.Id) is not { } map || map.Hash != choice.Hash)
         {
-            TerrainSync.Apply(mask, entry.Terrain.Encoding, terrainData);
-        }
-        catch (IOException exception)
-        {
-            RejectMatchLoad($"Invalid terrain sync: {exception.Message}");
-            return;
-        }
-        ClientConnectionScope connection = connectedSession.Connection;
-        ClientMatchRuntime runtime = connection.OpenMatch(entry.Generation, entry.Participation,
-            mask, entry.Terrain.Config, entry.Map.Zones, Network.LocalPeerId,
-            Network.SendInputs, Time.GetTicksMsec);
-        if (!runtime.InitializeSnapshot(entry.InitialSnapshot, entry.InitialSnapshotAck))
-        {
-            RejectMatchLoad("Invalid initial match snapshot.");
-            return;
-        }
-        GameView gameView = _gameViewScene.Instantiate<GameView>();
-        try
-        {
-            gameView.Initialize(connection.Features.Child!, entry.Map);
-        }
-        catch (IOException exception)
-        {
-            connection.CloseMatch();
-            gameView.Free();
-            RejectMatchLoad($"Invalid terrain sync: {exception.Message}");
+            RejectMatchLoad($"Map mismatch: {choice.Id}");
             return;
         }
 
+        _log.Information("map '{Map}' verified", map.DisplayName);
+        GameView gameView = _gameViewScene.Instantiate<GameView>();
+        gameView.Initialize(connected, map);
         // Joining straight into a running match never passes through the lobby,
         // so this is the only place that unmounts the menu on that path.
         DisposeMenu();
         DisposeLobby();
-
-        connectedSession.AddChild(gameView);
-        // Runs before the match features are disposed.
-        connection.OwnMatch(() =>
-        {
-            if (IsInstanceValid(gameView))
-                Detach(gameView);
-        });
-        _pendingMatch = null;
-        new PhaseReadyMsg(entry.Generation).SendToServer(Network);
+        connected.AddChild(gameView);
+        _gameView = gameView;
+        _gameViewMatch = match.Id;
+        if (connected.Session.Player is { } player && player.Has<Loading>())
+            connected.Session.Send(new Loaded(match.Id));
     }
 
-    private void ReceiveSnapshot(byte[] data, int ack) =>
-        _connectedSession?.Connection.Features.Child?.Feature<ClientMatchRuntime>()
-            .AcceptSnapshot(data, ack);
-
-    public override void _PhysicsProcess(double delta) =>
-        _connectedSession?.Connection?.Features.Raise<IClientTick>(feature => feature.Tick());
+    private void UnmountMatch()
+    {
+        if (_gameView is null)
+            return;
+        Detach(_gameView);
+        _gameView = null;
+        _gameViewMatch = null;
+    }
 
     // Connection work must continue while gameplay processing is paused.
     private void AdvanceSession()
@@ -526,9 +464,6 @@ public partial class ClientSessionController : Node, ISessionExit,
         _browser?.Advance();
         AdvanceLocalServer();
     }
-
-    public override void _Process(double delta) =>
-        _connectedSession?.Connection.Features.Raise<IClientFrame>(feature => feature.Frame((float)delta));
 
     private void RejectMatchLoad(string reason)
     {
@@ -548,10 +483,9 @@ public partial class ClientSessionController : Node, ISessionExit,
     {
         _connection.Cancel();
         Network.ResetPeer();
-        _connectedSession?.Connection.CloseMatch();
+        UnmountMatch();
         DisposeLobby();
         DisposeConnectedSession();
-        _pendingMatch = null;
         _pendingLocalAdminPassword = null;
         _session.ReturnToMenu();
         CreateMenu(autoStartIntro: true);
@@ -579,36 +513,44 @@ public partial class ClientSessionController : Node, ISessionExit,
         _menu = null;
     }
 
-    private void CreateConnectedSession()
+    private void CreateConnectedSession(int player)
     {
         if (_connectedSession != null)
             return;
         _connectedSession = _sessionScene.Instantiate<ConnectedSession>();
+        _connectedSession.Initialize(player);
+        _connectedSession.WorldChanged += OnWorldChanged;
+        _connectedSession.Failed += RejectMatchLoad;
         AddChild(_connectedSession);
     }
 
     private void DisposeConnectedSession()
     {
+        if (_connectedSession is not null)
+        {
+            _connectedSession.WorldChanged -= OnWorldChanged;
+            _connectedSession.Failed -= RejectMatchLoad;
+        }
         Detach(_connectedSession);
         _connectedSession = null;
     }
 
-    private void CreateLobby(int generation)
+    private void CreateLobby()
     {
         if (_lobby != null || _connectedSession == null)
             return;
 #if TOOLS
         if (E2ELaunch.ScreenLoadDelayMs > 0)
         {
-            DelayLobbyEntry(generation);
+            DelayLobbyEntry();
             return;
         }
 #endif
-        MountLobby(generation);
+        MountLobby();
     }
 
 #if TOOLS
-    private void DelayLobbyEntry(int generation)
+    private void DelayLobbyEntry()
     {
         ConnectedSession? connection = _connectedSession;
         GetTree().CreateTimer(E2ELaunch.ScreenLoadDelayMs / 1000.0).Timeout += () =>
@@ -616,24 +558,23 @@ public partial class ClientSessionController : Node, ISessionExit,
             if (IsInstanceValid(this) && IsInsideTree() && _lobby == null && connection != null &&
                 ReferenceEquals(connection, _connectedSession) && _session.Stage == ClientSessionStage.LOBBY)
             {
-                MountLobby(generation);
+                MountLobby();
             }
         };
     }
 #endif
 
-    private void MountLobby(int generation)
+    private void MountLobby()
     {
         if (_connectedSession is not ConnectedSession connectedSession)
             return;
         _lobby = _lobbyScene.Instantiate<Lobby>();
-        _lobby.Initialize(generation);
         _lobby.ReadyToggled += OnReadyToggled;
         connectedSession.AddChild(_lobby);
         if (_pendingLocalAdminPassword is string password)
         {
             _pendingLocalAdminPassword = null;
-            connectedSession.Connection.Features.Feature<ClientAdmin>().BeginAuthentication(password);
+            connectedSession.Session.ClaimAdmin(password);
         }
     }
 

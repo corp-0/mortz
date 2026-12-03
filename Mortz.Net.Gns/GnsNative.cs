@@ -137,6 +137,14 @@ internal static class GnsAddress
     }
 
     public static unsafe ushort Port(byte* src) => *(ushort*)(src + 16);
+
+    public static unsafe IPAddress Read(byte* src) => new(new ReadOnlySpan<byte>(src, 16));
+}
+
+internal static class GnsConnectionInfo
+{
+    public const int BUFFER_BYTES = 1024;
+    public const int REMOTE_ADDRESS = 148;
 }
 
 /// <summary>SteamNetworkingIdentity, as a SteamID.</summary>

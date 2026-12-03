@@ -1,11 +1,11 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 using Mortz.Client.Views;
+using Mortz.Core.Ecs;
 using Mortz.Core.Match.Configuration;
 using Mortz.Core.Sim;
 using Mortz.Extensions;
-using Mortz.Protocol.Replication;
 
 namespace Mortz.Client.Debug;
 
@@ -26,7 +26,6 @@ public partial class KillingSpreeDebug : Node2D
     public override void _Ready()
     {
         _player.Attach(new NullSfx());
-        _player.Configure(_stats);
         _player.SetIsLocal(true);
         ResizeWorld();
         _feet = new Vector2(GetViewportRect().Size.X * 0.5f, _groundY);
@@ -119,14 +118,12 @@ public partial class KillingSpreeDebug : Node2D
 
     private void ApplyPlayer()
     {
-        PlayerState simulation = new()
-        {
-            Position = _feet.ToVec2(),
-            Aim = _aim,
-            Ammo = _stats.MaxAmmo,
-            Health = _stats.MaxHealth,
-        };
-        PlayerPresentationState presentation = new() { KillingSpreeMagnitude = _magnitude };
-        _player.Apply(new RenderPlayer(simulation, presentation), playTransitions: false);
+        RenderBody body = new(
+            new EntityId(1), new EntityId(2), _feet.ToVec2(), Vec2.Zero, _aim,
+            _stats.MaxHealth, _stats.MaxHealth, true,
+            0, 0, _stats.ParryRadius, 0,
+            _stats.MaxAmmo, _stats.MaxAmmo, 0, _stats.ReloadPerShellTicks,
+            0, 0, null, _magnitude);
+        _player.Apply(body, playTransitions: false);
     }
 }

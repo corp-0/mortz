@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dc28x1qimy8d1"]
 
 [ext_resource type="Script" uid="uid://bdqrmvx8fqm24" path="res://src/Client/Menus/SingleColumnRoster.cs" id="1_roster"]
+[ext_resource type="PackedScene" path="res://src/Client/Menus/PlayerSlot.tscn" id="2_jxnoe"]
 
 [node name="SingleColumnRoster" type="ScrollContainer" unique_id=529751271 node_paths=PackedStringArray("_players")]
 anchors_preset = 15
@@ -11,6 +12,7 @@ grow_vertical = 2
 horizontal_scroll_mode = 0
 script = ExtResource("1_roster")
 _players = NodePath("Players")
+_slotScene = ExtResource("2_jxnoe")
 
 [node name="Players" type="VBoxContainer" parent="." unique_id=678959394]
 layout_mode = 2

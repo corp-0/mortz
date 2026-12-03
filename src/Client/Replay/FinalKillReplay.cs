@@ -4,13 +4,13 @@ using Chickensoft.Introspection;
 using Godot;
 using Mortz.Client.Effects;
 using Mortz.Client.Match;
-using Mortz.Client.Net;
+using Mortz.Client.Presentation;
+using Mortz.Client.Session;
 using Mortz.Client.Spectating;
 using Mortz.Client.Views;
-using Mortz.Core.Features;
+using Mortz.Core.Ecs;
 using Mortz.Core.Sim;
 using Mortz.Extensions;
-using Mortz.Protocol.Net.Match;
 
 namespace Mortz.Client.Replay;
 
@@ -22,12 +22,9 @@ public partial class FinalKillReplay : Node
     private const float IMPACT_HOLD_SECONDS = 0.12f;
     private const float REPLAY_ZOOM = 1.65f;
 
-    [Dependency] private INetwork Network => this.DependOn<INetwork>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
     [Dependency] private GameMap Map => this.DependOn<GameMap>();
-
-    [Dependency] private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientMatchRuntime Runtime => Scope.Feature<ClientMatchRuntime>();
 
     [Export] private EffectsSpawner _effects = null!;
     [Export] private RopeOverlay _ropes = null!;
@@ -38,8 +35,8 @@ public partial class FinalKillReplay : Node
     [Export] private SpectatorController _spectator = null!;
 
     private readonly ReplayHistory _history = new();
-    private FinalKillMsg? _pendingFinalKill;
-    private FinalKillMsg _finalKill;
+    private FinalKill? _pendingFinalKill;
+    private FinalKill _finalKill = null!;
     private ReplayClip? _clip;
     private float _cursor;
     private float _impactHold;
@@ -65,8 +62,7 @@ public partial class FinalKillReplay : Node
 
     public void OnResolved()
     {
-        this.Subscribe(() => Runtime.FinalKillReceived += OnFinalKill,
-            () => Runtime.FinalKillReceived -= OnFinalKill);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
     }
 
     public override void _ExitTree()
@@ -80,7 +76,7 @@ public partial class FinalKillReplay : Node
     /// <summary>Advances replay work. True means live rendering stays frozen.</summary>
     public bool ConsumeFrame(float delta)
     {
-        if (_pendingFinalKill is FinalKillMsg finalKill)
+        if (_pendingFinalKill is { } finalKill)
         {
             Begin(finalKill);
             _pendingFinalKill = null;
@@ -91,17 +87,23 @@ public partial class FinalKillReplay : Node
         return _matchFrozen;
     }
 
-    private void OnFinalKill(FinalKillMsg msg)
+    private void OnWorldChanged(Dirty changed)
+    {
+        if (_matchFrozen || FinalKill.Read(Session.World, Session.World.Tick) is not { } final)
+            return;
+        OnFinalKill(final);
+    }
+
+    private void OnFinalKill(FinalKill msg)
     {
         if (_matchFrozen)
             return;
-        _effects.DeferDecisiveImpact(msg);
         _matchFrozen = true;
         _spectator.SetReplayActive(true);
         _pendingFinalKill = msg;
     }
 
-    private void Begin(FinalKillMsg finalKill)
+    private void Begin(FinalKill finalKill)
     {
         ReplayClip? clip = _history.Capture(finalKill.Tick);
         if (clip == null)
@@ -117,7 +119,7 @@ public partial class FinalKillReplay : Node
         _impactPlayed = false;
         _replaying = true;
         ClientClock.BeginReplay();
-        _effects.BeginReplay();
+        _effects.BeginReplay(finalKill);
         Map.BeginReplayTerrain(finalKill);
 
         PresentedMatchFrame first = clip.Sample(clip.StartTick);
@@ -161,12 +163,8 @@ public partial class FinalKillReplay : Node
             frame = frame with
             {
                 Players = frame.Players.Select(player =>
-                    player.PeerId == _finalKill.VictimId
-                        ? player with
-                        {
-                            Simulation = player.Simulation with { Health = 0 },
-                        }
-                        : player).ToImmutableArray(),
+                    player.Player == _finalKill.Victim ? player with { IsAlive = false } : player)
+                    .ToImmutableArray(),
             };
         }
 
@@ -177,14 +175,14 @@ public partial class FinalKillReplay : Node
     private void UpdateCamera(float progress)
     {
         float eased = progress * progress * (3f - 2f * progress);
-        Vector2 focus = new(_finalKill.ImpactX, _finalKill.ImpactY);
+        Vector2 focus = (_finalKill.ImpactAt ?? _finalKill.DeathAt).ToVector2();
         _replayCamera.GlobalPosition = _cameraStart.Lerp(focus, eased);
         _replayCamera.Zoom = _cameraStartZoom.Lerp(_cameraStartZoom * REPLAY_ZOOM, eased);
         _replayCamera.Offset = _cameraStartOffset.Lerp(Vector2.Zero, eased);
         _replayCamera.GlobalRotation = Mathf.LerpAngle(_cameraStartRotation, 0, eased);
     }
 
-    private void CloneGameplayCamera(PresentedMatchFrame first, FinalKillMsg finalKill)
+    private void CloneGameplayCamera(PresentedMatchFrame first, FinalKill finalKill)
     {
         Camera2D? gameplayCamera = GetViewport().GetCamera2D();
         if (gameplayCamera != null && gameplayCamera != _replayCamera)
@@ -197,19 +195,19 @@ public partial class FinalKillReplay : Node
         }
         else
         {
-            int localId = Network.LocalPeerId;
+            EntityId? localId = Session.Player?.Id;
             int localIndex = -1;
             for (int i = 0; i < first.Players.Length; i++)
             {
-                if (first.Players[i].PeerId != localId)
+                if (first.Players[i].Player != localId)
                     continue;
                 localIndex = i;
                 break;
             }
 
             _replayCamera.GlobalPosition = localIndex >= 0
-                ? first.Players[localIndex].Simulation.BodyCenter.ToVector2()
-                : new Vector2(finalKill.ImpactX, finalKill.ImpactY);
+                ? first.Players[localIndex].BodyCenter.ToVector2()
+                : (finalKill.ImpactAt ?? finalKill.DeathAt).ToVector2();
             _replayCamera.GlobalRotation = 0;
             _replayCamera.Zoom = Vector2.One;
             _replayCamera.Offset = Vector2.Zero;

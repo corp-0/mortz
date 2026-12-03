@@ -1,8 +1,9 @@
 using Chickensoft.AutoInject;
 using Chickensoft.Introspection;
 using Godot;
-using Mortz.Client.Net;
-using Mortz.Core.Features;
+using Mortz.Client.Session;
+using Mortz.Core.Components;
+using Mortz.Core.Ecs;
 using Mortz.Extensions;
 
 namespace Mortz.Client.Match;
@@ -13,20 +14,29 @@ public partial class PlayerKillsHud : Control
 {
     [Export] private Label _scoreLabel = null!;
 
-    [Dependency]
-    private FeatureScope Scope => this.DependOn<FeatureScope>();
-    private ClientMatchState MatchState => Scope.Feature<ClientMatchState>();
-
-    [Dependency]
-    private INetwork Network => this.DependOn<INetwork>();
+    [Dependency] private ClientSession Session => this.DependOn<ClientSession>();
 
     public override void _Notification(int what) => this.Notify(what);
 
     public void OnResolved()
     {
-        this.Subscribe(() => MatchState.ScoresChanged += OnScoresChanged,
-            () => MatchState.ScoresChanged -= OnScoresChanged);
+        this.Subscribe(() => Session.WorldChanged += OnWorldChanged, () => Session.WorldChanged -= OnWorldChanged);
         Render();
+    }
+
+    private void OnWorldChanged(Dirty changed)
+    {
+        if (HasScoreChanged(changed))
+            Render();
+    }
+
+    private static bool HasScoreChanged(Dirty changed)
+    {
+        if (changed.HasChanged<Kills>())
+            return true;
+        if (changed.HasChanged<DeathCount>())
+            return true;
+        return changed.HasChanged<Owner>();
     }
 
     // A just-swapped-out view can still get the swap's own event: skip it.
@@ -34,10 +44,14 @@ public partial class PlayerKillsHud : Control
     {
         if (!IsInsideTree())
             return;
-        int localId = Network.LocalPeerId;
-        _scoreLabel.Text =
-            $"K {MatchState.Scores.Kills(localId)} / D {MatchState.Scores.Deaths(localId)}";
-    }
+        int kills = 0;
+        int deaths = 0;
+        if (Session.Player?.Body is { } body)
+        {
+            kills = body.Find<Kills>()?.Value ?? 0;
+            deaths = body.Find<DeathCount>()?.Value ?? 0;
+        }
 
-    private void OnScoresChanged(MatchScoreSnapshot scores) => Render();
+        _scoreLabel.Text = $"K {kills} / D {deaths}";
+    }
 }

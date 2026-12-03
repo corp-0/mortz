@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using Godot;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 using Mortz.Core.Match.Objectives;
 using Mortz.Core.Sim;
 
@@ -14,11 +14,8 @@ public enum PresentedMortarSource
 
 public readonly record struct PresentedMortarKey(PresentedMortarSource Source, long Id)
 {
-    public static PresentedMortarKey Authoritative(ushort id) =>
-        new(PresentedMortarSource.AUTHORITATIVE, id);
-
-    public static PresentedMortarKey Predicted(int spawnSeq) =>
-        new(PresentedMortarSource.PREDICTED, spawnSeq);
+    public static PresentedMortarKey Of(int entityId) => new(
+        entityId < 0 ? PresentedMortarSource.PREDICTED : PresentedMortarSource.AUTHORITATIVE, entityId);
 }
 
 public readonly record struct PresentedMortar(
@@ -31,7 +28,7 @@ public readonly record struct RopeSegment(Vector2 From, Vector2 To);
 /// <summary>The immutable world sample consumed by both live and replay rendering.</summary>
 public sealed record PresentedMatchFrame(
     float Tick,
-    ImmutableArray<RenderPlayer> Players,
+    ImmutableArray<RenderBody> Players,
     ImmutableArray<PresentedMortar> Mortars,
     ImmutableArray<RopeSegment> Ropes)
 {

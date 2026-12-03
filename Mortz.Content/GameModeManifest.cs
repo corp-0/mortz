@@ -8,9 +8,6 @@ namespace Mortz.Content;
 [TomlModel]
 public sealed record GameModeManifest : ITomlValidatedModel
 {
-    private static readonly string[] _identity =
-        ["rules.teams", "rules.end_condition.type", "rules.objective.type", "rules.respawn.type"];
-
     public required int FormatVersion { get; init; }
     public required string Name { get; init; }
     public string Description { get; init; } = "";
@@ -28,15 +25,7 @@ public sealed record GameModeManifest : ITomlValidatedModel
 
     public bool Matches(MatchConfig current) => Matches(current.ToSnapshot());
 
-    public bool Matches(MatchConfigSnapshot current) => TomlModel.PropertiesMatch(
-        this,
-        new RulesetManifest
-        {
-            Rules = current.Rules.ToMutable(),
-            Physics = current.Physics.ToMutable(),
-            Combat = current.Combat.ToMutable(),
-        },
-        _identity);
+    public bool Matches(MatchConfigSnapshot current) => GameModes.IsSameMode(Rules.ToSnapshot(), current.Rules);
 }
 
 [TomlModel]

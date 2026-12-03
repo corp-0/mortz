@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://src/Client/Ui/MortzTheme.tres" id="1_s702q"]
+
+[node name="JoinSlot" type="Button" unique_id=290130027]
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(0, 44)
+offset_right = 300.0
+offset_bottom = 44.0
+size_flags_horizontal = 3
+theme = ExtResource("1_s702q")
+text = "JOIN"

@@ -1,75 +1,70 @@
-using System.Buffers.Binary;
+using Mortz.Core.Terrain;
 
 namespace Mortz.Protocol.Net;
 
 /// <summary>The first byte of every transport message. 0 is never valid.</summary>
 public enum WireKind : byte
 {
-    /// <summary><c>[u16 msgId][payload]</c>: a generated INetMessage.</summary>
-    ENVELOPE = 1,
-
-    /// <summary><c>[i32 ack][data]</c>, server to client.</summary>
-    SNAPSHOT = 2,
-
     /// <summary><c>[packet]</c>, client to server.</summary>
     INPUTS = 3,
 
     /// <summary><c>[u8 type][body]</c>: admission handshake, see AdmissionWire. The only kind a
     /// peer may send before admission.</summary>
     ADMISSION = 4,
+
+    DELTA = 5,
+
+    STATE = 6,
+
+    COMMAND = 7,
+
+    DELTA_PART = 8,
 }
 
 public static class WireFrame
 {
-    private const int ENVELOPE_HEADER = 1 + sizeof(ushort);
-    private const int SNAPSHOT_HEADER = 1 + sizeof(int);
-
     /// <summary>GNS silently sends unreliable messages above this size reliably (15 x 1100 bytes).</summary>
     public const int MAX_UNRELIABLE_BYTES = 15 * 1100;
 
-    /// <summary>Largest frame either side accepts: an envelope at its limit.</summary>
-    public const int MAX_FRAME_BYTES = ENVELOPE_HEADER + NetConfig.MAX_ENVELOPE_BYTES;
+    /// <summary>Largest frame the server accepts.</summary>
+    public const int MAX_FRAME_BYTES = 1 + NetConfig.MAX_MESSAGE_BYTES;
+
+    public const int MAX_DELTA_PART_BYTES = NetConfig.MAX_MESSAGE_BYTES;
+
+    public const int MAX_DELTA_BYTES = 2 * TerrainSync.MAX_PAYLOAD_BYTES;
 
     public static WireKind KindOf(ReadOnlySpan<byte> frame) => frame.IsEmpty ? 0 : (WireKind)frame[0];
 
-    public static byte[] Envelope(ushort msgId, ReadOnlySpan<byte> payload)
+    public static List<byte[]> WrapDelta(byte[] body)
     {
-        byte[] frame = new byte[ENVELOPE_HEADER + payload.Length];
-        frame[0] = (byte)WireKind.ENVELOPE;
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(1), msgId);
-        payload.CopyTo(frame.AsSpan(ENVELOPE_HEADER));
+        if (body.Length > MAX_DELTA_BYTES)
+            throw new InvalidOperationException($"A delta of {body.Length} bytes exceeds {MAX_DELTA_BYTES}.");
+        List<byte[]> frames = [];
+        int offset = 0;
+        while (body.Length - offset > MAX_DELTA_PART_BYTES)
+        {
+            frames.Add(Wrap(WireKind.DELTA_PART, body.AsSpan(offset, MAX_DELTA_PART_BYTES)));
+            offset += MAX_DELTA_PART_BYTES;
+        }
+
+        frames.Add(Wrap(WireKind.DELTA, body.AsSpan(offset)));
+        return frames;
+    }
+
+    public static byte[] Wrap(WireKind kind, ReadOnlySpan<byte> body)
+    {
+        byte[] frame = new byte[1 + body.Length];
+        frame[0] = (byte)kind;
+        body.CopyTo(frame.AsSpan(1));
         return frame;
     }
 
-    public static bool TryReadEnvelope(ReadOnlySpan<byte> frame, out ushort msgId, out byte[] payload)
+    public static bool TryUnwrap(ReadOnlySpan<byte> frame, WireKind kind, int maxBodyBytes, out byte[] body)
     {
-        msgId = 0;
-        payload = [];
-        if (frame.Length < ENVELOPE_HEADER || KindOf(frame) != WireKind.ENVELOPE ||
-            frame.Length - ENVELOPE_HEADER > NetConfig.MAX_ENVELOPE_BYTES)
+        body = [];
+        if (frame.Length < 1 || KindOf(frame) != kind || frame.Length - 1 > maxBodyBytes)
             return false;
-        msgId = BinaryPrimitives.ReadUInt16LittleEndian(frame[1..]);
-        payload = frame[ENVELOPE_HEADER..].ToArray();
-        return true;
-    }
-
-    public static byte[] Snapshot(int ack, ReadOnlySpan<byte> data)
-    {
-        byte[] frame = new byte[SNAPSHOT_HEADER + data.Length];
-        frame[0] = (byte)WireKind.SNAPSHOT;
-        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(1), ack);
-        data.CopyTo(frame.AsSpan(SNAPSHOT_HEADER));
-        return frame;
-    }
-
-    public static bool TryReadSnapshot(ReadOnlySpan<byte> frame, out int ack, out byte[] data)
-    {
-        ack = 0;
-        data = [];
-        if (frame.Length < SNAPSHOT_HEADER || KindOf(frame) != WireKind.SNAPSHOT)
-            return false;
-        ack = BinaryPrimitives.ReadInt32LittleEndian(frame[1..]);
-        data = frame[SNAPSHOT_HEADER..].ToArray();
+        body = [.. frame[1..]];
         return true;
     }
 

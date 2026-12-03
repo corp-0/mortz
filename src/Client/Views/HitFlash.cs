@@ -1,6 +1,6 @@
 using Godot;
 using Mortz.Client.Audio;
-using Mortz.Client.Replication;
+using Mortz.Client.Presentation;
 
 namespace Mortz.Client.Views;
 
@@ -15,7 +15,7 @@ public partial class HitFlash : PlayerVfx
 
     public override void Attach(PlayerRig rig, ISfx sfx) => _rig = rig;
 
-    public override void Apply(in RenderPlayer player, PlayerViewTransition transitions)
+    public override void Apply(in RenderBody player, PlayerViewTransition transitions)
     {
         if (transitions.HasFlag(PlayerViewTransition.TOOK_DAMAGE))
             _remaining = _duration;

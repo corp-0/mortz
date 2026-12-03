@@ -10,6 +10,8 @@ public static class SimConfig
 {
     public const int MAX_PLAYERS = 8;
     public const int TICK_RATE = 60;
+    public const int INPUT_BURST_SEQS = 12;
+    public const int MAX_INPUTS_PER_TICK = 2;
     public const float DT = 1f / TICK_RATE;
 
     public const float PLAYER_HALF_WIDTH = 16;
@@ -100,11 +102,6 @@ public static class SimConfig
     public const float DEATH_PIT_DEPTH = 300;       // px
 
     // ---- derived tick values (edit the seconds above, not these) ----
-    public const int DASH_COOLDOWN_TICKS = (int)(DASH_COOLDOWN * TICK_RATE);
-    public const int COYOTE_BASE_TICKS = (int)(COYOTE_BASE * TICK_RATE);
-    public const int COYOTE_MAX_TICKS = (int)(COYOTE_MAX * TICK_RATE);
-    public const int ROPE_RELEASE_COOLDOWN_TICKS = (int)(ROPE_RELEASE_COOLDOWN * TICK_RATE);
-    public const int ROPE_MISS_COOLDOWN_TICKS = (int)(ROPE_MISS_COOLDOWN * TICK_RATE);
     public const int MORTAR_RELOAD_TICKS = (int)(MORTAR_RELOAD_PER_SHELL * TICK_RATE);
     public const int MORTAR_MAX_LIFETIME_TICKS = (int)(MORTAR_MAX_LIFETIME * TICK_RATE);
     public const int RESPAWN_DELAY_TICKS = (int)(RESPAWN_DELAY * TICK_RATE);
