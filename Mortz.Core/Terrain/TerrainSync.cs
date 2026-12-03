@@ -49,7 +49,7 @@ public static class TerrainSync
         return compressed.ToArray();
     }
 
-    public static void Apply(TerrainMask mask, TerrainSyncEncoding encoding, byte[] data,
+    internal static void Apply(TerrainMask mask, TerrainSyncEncoding encoding, byte[] data,
         Action<int, int>? onRemoved = null)
     {
         if (encoding == TerrainSyncEncoding.REMOVED_BITMAP)

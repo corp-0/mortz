@@ -144,7 +144,7 @@ public sealed class TerrainMask
     /// Remove Destructible cells within the circle. Returns the removed pixel
     /// coordinates in deterministic (row-major) order; Solid is untouched.
     /// </summary>
-    public List<(int X, int Y)> CarveCircle(int cx, int cy, int radius)
+    internal List<(int X, int Y)> CarveCircle(int cx, int cy, int radius)
     {
         List<(int, int)> removed = new List<(int, int)>();
         int r2 = radius * radius;
@@ -168,7 +168,7 @@ public sealed class TerrainMask
     /// <summary>Undo one pixel of a predicted carve: back to Destructible if
     /// the pristine map had it so. Client prediction only; the authoritative
     /// mask never restores.</summary>
-    public void RestoreDestructible(int x, int y)
+    internal void RestoreDestructible(int x, int y)
     {
         if (!InBounds(x, y))
             return;
@@ -181,7 +181,7 @@ public sealed class TerrainMask
         _original[y * Width + x] == TerrainMaterial.DESTRUCTIBLE &&
         _cells[y * Width + x] == TerrainMaterial.EMPTY;
 
-    public bool RemoveDestructible(int x, int y)
+    internal bool RemoveDestructible(int x, int y)
     {
         if (!InBounds(x, y) || _cells[y * Width + x] != TerrainMaterial.DESTRUCTIBLE)
             return false;

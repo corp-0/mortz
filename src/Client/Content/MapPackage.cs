@@ -20,6 +20,4 @@ public sealed class MapPackage
     public required Image Solid { get; init; }
     public required Image Destructible { get; init; }
     public TerrainMask InitialTerrain { get; init; } = null!;
-
-    public TerrainMask BuildMask() => InitialTerrain.Copy();
 }

@@ -228,7 +228,7 @@ internal sealed class LoopbackRig : IDisposable
         StringBuilder dump = new();
         foreach (Entity entity in world.Entities())
         {
-            if (!IsReplicated(entity))
+            if (IsLocal(entity))
                 continue;
             dump.AppendLine(entity.ToString());
             foreach (PlainKind kind in Registry.Components)
@@ -242,7 +242,7 @@ internal sealed class LoopbackRig : IDisposable
             {
                 if (kind.To != To.BOTH)
                     continue;
-                List<Entity> targets = [.. kind.Targets(entity).Where(IsReplicated)];
+                List<Entity> targets = [.. kind.Targets(entity).Where(target => !IsLocal(target))];
                 if (targets.Count > 0)
                     dump.AppendLine($"  {kind.Name} -> {string.Join(" ", targets)}");
             }
@@ -269,18 +269,7 @@ internal sealed class LoopbackRig : IDisposable
         Host.Dispose();
     }
 
-    private static bool IsReplicated(Entity entity)
-    {
-        if (entity.Id.Value < 0)
-            return false;
-        foreach (PlainKind kind in Registry.Components)
-        {
-            if (kind.To == To.BOTH && kind.IsOn(entity))
-                return true;
-        }
-
-        return false;
-    }
+    private static bool IsLocal(Entity entity) => entity.Id.Value < 0;
 
     private void Send(List<Flight> lane, int peer, byte[] frame, bool isReliable, int delay)
     {

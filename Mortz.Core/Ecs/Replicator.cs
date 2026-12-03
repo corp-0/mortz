@@ -16,10 +16,10 @@ internal sealed class Replicator
         foreach (EntityId id in dirty.Entities)
         {
             bool had = _live.Contains(id);
-            bool isPresent = IsPresent(world[id]);
-            if (isPresent && !had)
+            bool exists = world[id].Exists;
+            if (exists && !had)
                 entered.Add(id);
-            if (!isPresent && had)
+            if (!exists && had)
                 left.Add(id);
         }
 
@@ -43,7 +43,7 @@ internal sealed class Replicator
 
         foreach (EntityId id in entered)
         {
-            AddWholeEntity(world[id], _live, changes);
+            AddWholeEntity(world[id], changes);
         }
 
         foreach ((EntityId id, int kindId) in dirty.Kinds)
@@ -53,11 +53,6 @@ internal sealed class Replicator
             if (Registry.All[kindId].To != To.BOTH)
                 continue;
             MarkChanged(id, kindId, world.Tick);
-        }
-
-        foreach (EntityId id in entered)
-        {
-            MarkIncomingRelations(world[id], fresh, world.Tick);
         }
 
         if (dirty.IsTerrainReset && world.Map is not null)
@@ -96,7 +91,7 @@ internal sealed class Replicator
             _frameKinds.Sort();
             foreach (int kindId in _frameKinds)
             {
-                entries.Add(ReadEntry(entity, Registry.All[kindId], _live));
+                entries.Add(ReadEntry(entity, Registry.All[kindId]));
             }
         }
 
@@ -105,24 +100,16 @@ internal sealed class Replicator
 
     public static WorldDelta Projection(World world)
     {
-        HashSet<EntityId> present = [];
-        foreach (Entity entity in world.Entities())
-        {
-            if (IsPresent(entity))
-                present.Add(entity.Id);
-        }
-
-        List<EntityId> ids = [.. present];
-        ids.Sort();
+        IReadOnlyList<Entity> entities = world.Entities();
         ImmutableArray<EntityChange>.Builder changes = ImmutableArray.CreateBuilder<EntityChange>();
-        foreach (EntityId id in ids)
+        foreach (Entity entity in entities)
         {
-            changes.Add(new Spawned(id));
+            changes.Add(new Spawned(entity.Id));
         }
 
-        foreach (EntityId id in ids)
+        foreach (Entity entity in entities)
         {
-            AddWholeEntity(world[id], present, changes);
+            AddWholeEntity(entity, changes);
         }
 
         if (world.Map is not null)
@@ -130,21 +117,7 @@ internal sealed class Replicator
         return new WorldDelta(world.Tick, changes.ToImmutable());
     }
 
-    private static bool IsPresent(Entity entity)
-    {
-        if (!entity.Exists)
-            return false;
-        foreach (PlainKind kind in Registry.Components)
-        {
-            if (kind.To == To.BOTH && kind.IsOn(entity))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static void AddWholeEntity(Entity entity, HashSet<EntityId> present,
-        ImmutableArray<EntityChange>.Builder changes)
+    private static void AddWholeEntity(Entity entity, ImmutableArray<EntityChange>.Builder changes)
     {
         foreach (PlainKind kind in Registry.Components)
         {
@@ -158,34 +131,20 @@ internal sealed class Replicator
         {
             if (kind.To != To.BOTH)
                 continue;
-            ImmutableArray<EntityId> targets = ListPresentTargets(kind.Targets(entity), present);
+            ImmutableArray<EntityId> targets = ListIds(kind.Targets(entity));
             if (targets.Length > 0)
                 changes.Add(new RelationsSet(entity.Id, kind.Name, targets));
         }
     }
 
-    private static EntityChange ReadEntry(Entity entity, ComponentKind kind, HashSet<EntityId> present)
+    private static EntityChange ReadEntry(Entity entity, ComponentKind kind)
     {
         if (kind is RelationKind relation)
-            return new RelationsSet(entity.Id, relation.Name, ListPresentTargets(relation.Targets(entity), present));
+            return new RelationsSet(entity.Id, relation.Name, ListIds(relation.Targets(entity)));
         PlainKind plain = (PlainKind)kind;
         if (plain.Read(entity) is { } value)
             return new ComponentSet(entity.Id, value);
         return new ComponentRemoved(entity.Id, plain.Name);
-    }
-
-    private void MarkIncomingRelations(Entity target, HashSet<EntityId> fresh, int tick)
-    {
-        foreach (RelationKind kind in Registry.Relations)
-        {
-            if (kind.To != To.BOTH)
-                continue;
-            foreach (Entity targeter in kind.TargetedBy(target))
-            {
-                if (_live.Contains(targeter.Id) && !fresh.Contains(targeter.Id))
-                    MarkChanged(targeter.Id, kind.Id, tick);
-            }
-        }
     }
 
     private void MarkChanged(EntityId id, int kindId, int tick)
@@ -199,14 +158,12 @@ internal sealed class Replicator
         kinds[kindId] = tick;
     }
 
-    private static ImmutableArray<EntityId> ListPresentTargets(IReadOnlyList<Entity> targets,
-        HashSet<EntityId> present)
+    private static ImmutableArray<EntityId> ListIds(IReadOnlyList<Entity> targets)
     {
         ImmutableArray<EntityId>.Builder ids = ImmutableArray.CreateBuilder<EntityId>();
         foreach (Entity target in targets)
         {
-            if (present.Contains(target.Id))
-                ids.Add(target.Id);
+            ids.Add(target.Id);
         }
 
         return ids.ToImmutable();

@@ -18,7 +18,7 @@ public static class TerrainMaskCodec
         return stream.ToArray();
     }
 
-    public static void ApplyRemoved(this TerrainMask mask, byte[] data, Action<int, int>? onRemoved = null)
+    internal static void ApplyRemoved(this TerrainMask mask, byte[] data, Action<int, int>? onRemoved = null)
     {
         byte[] bits = new byte[(mask.Width * mask.Height + 7) / 8];
         using (DeflateStream deflate = new(new MemoryStream(data), CompressionMode.Decompress))

@@ -54,6 +54,7 @@ public partial class ClientSessionController : Node, ISessionExit,
     private ConnectedSession? _connectedSession;
     private GameView? _gameView;
     private EntityId? _gameViewMatch;
+    private EntityId? _loadedMatch;
     private Lobby? _lobby;
     private MainMenu? _menu;
     private string? _pendingLocalAdminPassword;
@@ -368,7 +369,11 @@ public partial class ClientSessionController : Node, ISessionExit,
         }
 
         if (_gameView is not null && _gameViewMatch == match.Id)
+        {
+            ReportLoaded(connected, player, match);
             return;
+        }
+
         UnmountMatch();
         bool isSeated = player.Body is not null;
         if (!player.Has<Loading>() && !isSeated && !player.Has<Spectator>())
@@ -444,8 +449,16 @@ public partial class ClientSessionController : Node, ISessionExit,
         connected.AddChild(gameView);
         _gameView = gameView;
         _gameViewMatch = match.Id;
-        if (connected.Session.Player is { } player && player.Has<Loading>())
-            connected.Session.Send(new Loaded(match.Id));
+        if (connected.Session.Player is { } player)
+            ReportLoaded(connected, player, match);
+    }
+
+    private void ReportLoaded(ConnectedSession connected, Entity player, Entity match)
+    {
+        if (!player.Has<Loading>() || _loadedMatch == match.Id)
+            return;
+        _loadedMatch = match.Id;
+        connected.Session.Send(new Loaded(match.Id));
     }
 
     private void UnmountMatch()
@@ -455,6 +468,7 @@ public partial class ClientSessionController : Node, ISessionExit,
         Detach(_gameView);
         _gameView = null;
         _gameViewMatch = null;
+        _loadedMatch = null;
     }
 
     // Connection work must continue while gameplay processing is paused.

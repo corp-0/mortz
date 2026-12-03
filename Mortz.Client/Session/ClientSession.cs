@@ -79,7 +79,7 @@ public sealed class ClientSession(IClientLink link, IMapSource maps) : IDisposab
         if (_sent.Count > NetConfig.INPUT_REDUNDANCY)
             _sent.RemoveAt(0);
         bool hasRoomToPredict = _unacked.Count < MAX_UNACKED_INPUTS;
-        if (hasRoomToPredict && IsPlaying() && FindBody() is { } body)
+        if (hasRoomToPredict && IsPlaying() && FindSpawnedBody() is { } body)
         {
             _unacked[seq] = input;
             _trial ??= World.BeginTrial();
@@ -202,7 +202,7 @@ public sealed class ClientSession(IClientLink link, IMapSource maps) : IDisposab
 
     private void CancelPrediction()
     {
-        if (_trial is not null && FindBody() is { } body && body.TryGet(out Position position))
+        if (_trial is not null && FindSpawnedBody() is { } body && body.TryGet(out Position position))
             _beforeUpdate = (PredictedTick, position.Value);
         _trial?.Undo();
         _trial = null;
@@ -225,7 +225,7 @@ public sealed class ClientSession(IClientLink link, IMapSource maps) : IDisposab
     private void Repredict()
     {
         PredictedTick = World.Tick;
-        if (!IsPlaying() || FindBody() is not { } body)
+        if (!IsPlaying() || FindSpawnedBody() is not { } body)
         {
             _unacked.Clear();
             PublishTerrain();
@@ -306,10 +306,14 @@ public sealed class ClientSession(IClientLink link, IMapSource maps) : IDisposab
     private bool IsPlaying() =>
         World.FindSingle<MatchPhase>() is (_, MatchPhase { Kind: MatchPhaseKind.PLAYING });
 
-    private Entity? FindBody()
+    private Entity? FindSpawnedBody()
     {
         if (Player is not { } player)
             return null;
-        return player.Body;
+        if (player.Body is not { } body)
+            return null;
+        if (!body.Has<Position>())
+            return null;
+        return body;
     }
 }
