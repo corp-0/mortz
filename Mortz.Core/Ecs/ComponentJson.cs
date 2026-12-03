@@ -6,8 +6,6 @@ namespace Mortz.Core.Ecs;
 
 internal static class ComponentJson
 {
-    private static readonly string[] _tickFields = ["Until", "Tick"];
-
     public static bool IsObject<T>() where T : struct =>
         WorldDump.Options.GetTypeInfo(typeof(T)).Kind == JsonTypeInfoKind.Object;
 
@@ -44,21 +42,32 @@ internal static class ComponentJson
 
     private static T ShiftTicks<T>(T value, int ticks) where T : struct
     {
-        if (!IsObject<T>())
+        List<string> tickFields = ListTickFields<T>();
+        if (tickFields.Count == 0)
             return value;
         JsonObject fields = Serialize(value);
-        bool isShifted = false;
-        foreach (string name in _tickFields)
+        foreach (string name in tickFields)
         {
-            if (fields[name] is not JsonValue tick || !tick.TryGetValue(out int at))
-                continue;
+            int at = fields[name]!.GetValue<int>();
             fields[name] = at + ticks;
-            isShifted = true;
         }
 
-        if (!isShifted)
-            return value;
         return Deserialize<T>(fields);
+    }
+
+    private static List<string> ListTickFields<T>() where T : struct
+    {
+        List<string> names = [];
+        if (!IsObject<T>())
+            return names;
+        JsonTypeInfo info = WorldDump.Options.GetTypeInfo(typeof(T));
+        foreach (JsonPropertyInfo property in info.Properties)
+        {
+            if (property.AttributeProvider?.IsDefined(typeof(WorldTickAttribute), false) == true)
+                names.Add(property.Name);
+        }
+
+        return names;
     }
 
     private static void Overlay(JsonObject value, JsonObject patch)

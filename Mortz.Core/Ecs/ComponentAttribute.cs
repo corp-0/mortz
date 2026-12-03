@@ -14,3 +14,6 @@ public sealed class ComponentAttribute(To to = To.BOTH) : Attribute
 }
 
 public interface IRelation;
+
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class WorldTickAttribute : Attribute;

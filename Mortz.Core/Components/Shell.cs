@@ -6,7 +6,7 @@ namespace Mortz.Core.Components;
 public readonly record struct ShellSeq(int Value);
 
 [Component]
-public readonly record struct ShellFuse(int Until) : IExpires;
+public readonly record struct ShellFuse([property: WorldTick] int Until) : IExpires;
 
 [Component]
 public readonly record struct Deflected;

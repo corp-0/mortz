@@ -13,6 +13,7 @@ public sealed class FileScenarioStore(string directory) : IScenarioStore
         Directory.CreateDirectory(directory);
         using FileStream stream = File.Create(PathOf(name));
         using BinaryWriter writer = new(stream);
+        writer.Write(Registry.SCHEMA_HASH);
         ChangeCodec.WriteChanges(writer, changes);
     }
 
@@ -21,16 +22,14 @@ public sealed class FileScenarioStore(string directory) : IScenarioStore
         string path = PathOf(name);
         if (!File.Exists(path))
             return null;
-        try
-        {
-            using FileStream stream = File.OpenRead(path);
-            using BinaryReader reader = new(stream);
-            return ChangeCodec.ReadChanges(reader);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException)
-        {
-            return null;
-        }
+        using FileStream stream = File.OpenRead(path);
+        using BinaryReader reader = new(stream);
+        if (reader.ReadUInt64() != Registry.SCHEMA_HASH)
+            throw new InvalidDataException("It was saved with different components.");
+        ImmutableArray<EntityChange> changes = ChangeCodec.ReadChanges(reader);
+        if (stream.Position != stream.Length)
+            throw new InvalidDataException("It has trailing bytes.");
+        return changes;
     }
 
     private string PathOf(string name) => Path.Combine(directory, name + EXTENSION);

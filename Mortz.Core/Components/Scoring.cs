@@ -14,7 +14,7 @@ public readonly record struct TeamSide(Team Value);
 public readonly record struct Squad : IRelation;
 
 [Component]
-public readonly record struct PlayStart(int Tick);
+public readonly record struct PlayStart([property: WorldTick] int Tick);
 
 [Component]
 public readonly record struct Fell;

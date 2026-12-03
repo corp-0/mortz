@@ -13,10 +13,10 @@ public enum MatchPhaseKind : byte
 public readonly record struct MatchPhase(MatchPhaseKind Kind);
 
 [Component]
-public readonly record struct LobbyTimer(int Until);
+public readonly record struct LobbyTimer([property: WorldTick] int Until);
 
 [Component]
-public readonly record struct EmptyTimer(int Until);
+public readonly record struct EmptyTimer([property: WorldTick] int Until);
 
 [Component(To.ONLY_SERVER)]
 public readonly record struct Closing;

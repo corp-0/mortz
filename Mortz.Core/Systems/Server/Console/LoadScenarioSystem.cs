@@ -23,7 +23,17 @@ internal sealed class LoadScenarioSystem : ISystem
         World world = stage.World;
         if (world.FindSingle<MatchPhase>() is not (Entity match, _))
             return "No match is running.";
-        if (stage.Scenarios.Load(load.Name.Name) is not { } changes)
+        ImmutableArray<EntityChange>? loaded;
+        try
+        {
+            loaded = stage.Scenarios.Load(load.Name.Name);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
+        {
+            return $"The scenario {load.Name} does not load. {exception.Message}";
+        }
+
+        if (loaded is not { } changes)
             return $"There is no scenario {load.Name}.";
         if (FindTerrain(changes) is not { } terrain)
             return $"The scenario {load.Name} has no terrain.";

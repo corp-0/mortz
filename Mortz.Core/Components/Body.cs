@@ -46,22 +46,22 @@ public readonly record struct SpawnSlot(int Index);
 public readonly record struct Owner : IRelation;
 
 [Component]
-public readonly record struct DashCooldown(int Until) : IExpires;
+public readonly record struct DashCooldown([property: WorldTick] int Until) : IExpires;
 
 [Component]
-public readonly record struct ParryWindow(int Until) : IExpires, IEndsAtDeath;
+public readonly record struct ParryWindow([property: WorldTick] int Until) : IExpires, IEndsAtDeath;
 
 [Component]
-public readonly record struct ParryCooldown(int Until) : IExpires;
+public readonly record struct ParryCooldown([property: WorldTick] int Until) : IExpires;
 
 [Component]
-public readonly record struct RopeCooldown(int Until) : IExpires;
+public readonly record struct RopeCooldown([property: WorldTick] int Until) : IExpires;
 
 [Component]
-public readonly record struct ReloadTimer(int Until);
+public readonly record struct ReloadTimer([property: WorldTick] int Until);
 
 [Component]
-public readonly record struct SpawnImmunity(int Until) : IExpires, IEndsAtDeath;
+public readonly record struct SpawnImmunity([property: WorldTick] int Until) : IExpires, IEndsAtDeath;
 
 [Component]
-public readonly record struct RespawnTimer(int Until);
+public readonly record struct RespawnTimer([property: WorldTick] int Until);
