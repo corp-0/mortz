@@ -10,6 +10,7 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
     private const string NAMESPACE = "Mortz.Core.Ecs";
     private const string COMPONENT_ATTRIBUTE = NAMESPACE + ".ComponentAttribute";
     private const string COMMAND_ATTRIBUTE = NAMESPACE + ".CommandAttribute";
+    private const string TO_ENUM = NAMESPACE + ".To";
     private const string ENTITY_ID = NAMESPACE + ".EntityId";
     private const string RELATION_INTERFACE = NAMESPACE + ".IRelation";
     private const string EXPIRES_INTERFACE = "Mortz.Core.Components.IExpires";
@@ -44,19 +45,36 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         "{0} is a relation with fields: a relation is only a link, its fields would never be stored",
         "Mortz.World", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor _missingType = new(
+        "MZ5007", "Registry type not found",
+        "{0} was not found: the registry sorts components by it, so a rename or move must update ComponentRegistryGenerator",
+        "Mortz.World", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         context.RegisterSourceOutput(context.CompilationProvider, static (output, compilation) => Emit(output, compilation));
     }
 
-    private sealed class Kind(INamedTypeSymbol type, string to, bool relation, bool command)
+    private sealed record KnownTypes(
+        INamedTypeSymbol Component,
+        INamedTypeSymbol Command,
+        INamedTypeSymbol To,
+        INamedTypeSymbol EntityId,
+        INamedTypeSymbol Relation,
+        INamedTypeSymbol Expires,
+        INamedTypeSymbol EndsAtDeath,
+        INamedTypeSymbol AdminOnly,
+        INamedTypeSymbol Cheat,
+        INamedTypeSymbol ChatLine);
+
+    private sealed class Kind(INamedTypeSymbol type, KnownTypes known, string to, bool relation, bool command)
     {
         public bool Command { get; } = command;
-        public bool Expires => Implements(Type, EXPIRES_INTERFACE);
-        public bool EndsAtDeath => Implements(Type, ENDS_AT_DEATH_INTERFACE);
-        public bool AdminOnly => Implements(Type, ADMIN_ONLY_INTERFACE);
-        public bool Cheat => Implements(Type, CHEAT_INTERFACE);
-        public bool ChatLine => Implements(Type, CHAT_LINE_INTERFACE);
+        public bool Expires => Implements(Type, known.Expires);
+        public bool EndsAtDeath => Implements(Type, known.EndsAtDeath);
+        public bool AdminOnly => Implements(Type, known.AdminOnly);
+        public bool Cheat => Implements(Type, known.Cheat);
+        public bool ChatLine => Implements(Type, known.ChatLine);
         public INamedTypeSymbol Type { get; } = type;
         public string Name => Type.Name;
         public string FullName => Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -65,6 +83,7 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         public string Signature { get; set; } = "";
         public string? HandWrite { get; set; }
         public string? HandRead { get; set; }
+        public string? Equality { get; set; }
         public string Field => "_" + char.ToLowerInvariant(Name[0]) + Name.Substring(1);
     }
 
@@ -72,20 +91,22 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
     {
         if (compilation.Assembly.GetTypeByMetadataName(COMPONENT_ATTRIBUTE) is null)
             return;
+        if (ResolveKnownTypes(output, compilation) is not { } known)
+            return;
 
         List<Kind> found = [];
         foreach (INamedTypeSymbol type in ListTypes(compilation.Assembly.GlobalNamespace))
         {
             if (type.TypeKind != TypeKind.Struct)
                 continue;
-            bool relation = IsRelation(type);
-            if (HasAttribute(type, COMMAND_ATTRIBUTE))
+            bool relation = Implements(type, known.Relation);
+            if (FindAttribute(type, known.Command) is not null)
             {
-                found.Add(new Kind(type, "ONLY_SERVER", relation: false, command: true));
+                found.Add(new Kind(type, known, "ONLY_SERVER", relation: false, command: true));
                 continue;
             }
 
-            AttributeData? marker = FindComponentAttribute(type);
+            AttributeData? marker = FindAttribute(type, known.Component);
             if (marker is null)
             {
                 if (relation)
@@ -93,7 +114,7 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                 continue;
             }
 
-            found.Add(new Kind(type, ReadEnumArgument(marker, "To", "BOTH"),
+            found.Add(new Kind(type, known, ReadEnumArgument(marker, known.To, "BOTH"),
                 relation, command: false));
         }
 
@@ -136,11 +157,52 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                 Report(output, _unsupportedField, kind.Type, kind.Type.ToDisplayString(), problem);
             }
 
-            if (!kind.Command && CodecWriter.HoldsEntityId(kind.Type, []))
+            if (!kind.Command && CodecWriter.HoldsEntityId(kind.Type, known.EntityId, []))
                 Report(output, _storedEntityId, kind.Type, kind.Type.ToDisplayString());
         }
 
+        foreach (Kind kind in byName.Values)
+        {
+            if (kind.Relation)
+                continue;
+            List<string> problems = [];
+            kind.Equality = codecs.RequireEquality(kind.Type, problems);
+            foreach (string problem in problems)
+            {
+                Report(output, _unsupportedField, kind.Type, kind.Type.ToDisplayString(), problem);
+            }
+        }
+
         output.AddSource("Registry.g.cs", SourceText.From(EmitRegistry(byName.Values.ToList(), codecs), Encoding.UTF8));
+    }
+
+    private static KnownTypes? ResolveKnownTypes(SourceProductionContext output, Compilation compilation)
+    {
+        INamedTypeSymbol? component = Resolve(output, compilation, COMPONENT_ATTRIBUTE);
+        INamedTypeSymbol? command = Resolve(output, compilation, COMMAND_ATTRIBUTE);
+        INamedTypeSymbol? to = Resolve(output, compilation, TO_ENUM);
+        INamedTypeSymbol? entityId = Resolve(output, compilation, ENTITY_ID);
+        INamedTypeSymbol? relation = Resolve(output, compilation, RELATION_INTERFACE);
+        INamedTypeSymbol? expires = Resolve(output, compilation, EXPIRES_INTERFACE);
+        INamedTypeSymbol? endsAtDeath = Resolve(output, compilation, ENDS_AT_DEATH_INTERFACE);
+        INamedTypeSymbol? adminOnly = Resolve(output, compilation, ADMIN_ONLY_INTERFACE);
+        INamedTypeSymbol? cheat = Resolve(output, compilation, CHEAT_INTERFACE);
+        INamedTypeSymbol? chatLine = Resolve(output, compilation, CHAT_LINE_INTERFACE);
+        if (component is null || command is null || to is null || entityId is null || relation is null)
+            return null;
+        if (expires is null || endsAtDeath is null || adminOnly is null || cheat is null || chatLine is null)
+            return null;
+        return new KnownTypes(component, command, to, entityId, relation, expires, endsAtDeath, adminOnly, cheat,
+            chatLine);
+    }
+
+    private static INamedTypeSymbol? Resolve(SourceProductionContext output, Compilation compilation,
+        string metadataName)
+    {
+        INamedTypeSymbol? type = compilation.Assembly.GetTypeByMetadataName(metadataName);
+        if (type is null)
+            output.ReportDiagnostic(Diagnostic.Create(_missingType, Location.None, metadataName));
+        return type;
     }
 
     private static void CheckRelation(SourceProductionContext output, Kind kind)
@@ -215,35 +277,24 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         }
     }
 
-    private static bool HasAttribute(INamedTypeSymbol type, string attributeName)
+    private static AttributeData? FindAttribute(INamedTypeSymbol type, INamedTypeSymbol attributeClass)
     {
         foreach (AttributeData attribute in type.GetAttributes())
         {
-            if (attribute.AttributeClass?.ToDisplayString() == attributeName)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static AttributeData? FindComponentAttribute(INamedTypeSymbol type)
-    {
-        foreach (AttributeData attribute in type.GetAttributes())
-        {
-            if (attribute.AttributeClass?.ToDisplayString() == COMPONENT_ATTRIBUTE)
+            if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, attributeClass))
                 return attribute;
         }
 
         return null;
     }
 
-    private static string ReadEnumArgument(AttributeData attribute, string enumName, string fallback)
+    private static string ReadEnumArgument(AttributeData attribute, INamedTypeSymbol enumSymbol, string fallback)
     {
         foreach (TypedConstant argument in attribute.ConstructorArguments)
         {
             if (argument.Type is not INamedTypeSymbol enumType)
                 continue;
-            if (enumType.ToDisplayString() != NAMESPACE + "." + enumName)
+            if (!SymbolEqualityComparer.Default.Equals(enumType, enumSymbol))
                 continue;
             foreach (ISymbol member in enumType.GetMembers())
             {
@@ -255,13 +306,11 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         return fallback;
     }
 
-    private static bool IsRelation(INamedTypeSymbol type) => Implements(type, RELATION_INTERFACE);
-
-    private static bool Implements(INamedTypeSymbol type, string interfaceName)
+    private static bool Implements(INamedTypeSymbol type, INamedTypeSymbol marker)
     {
         foreach (INamedTypeSymbol implemented in type.AllInterfaces)
         {
-            if (implemented.ToDisplayString() == interfaceName)
+            if (SymbolEqualityComparer.Default.Equals(implemented, marker))
                 return true;
         }
 
@@ -289,6 +338,9 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                 continue;
             }
 
+            string equality = "";
+            if (kind.Equality is not null)
+                equality = $", ComponentEquality.{kind.Equality}";
             string write = $"ComponentCodecs.{kind.HandWrite}";
             string read = $"ComponentCodecs.{kind.HandRead}";
             if (kind.HandWrite is null)
@@ -299,7 +351,7 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
             }
 
             source.AppendLine(
-                $"    private static readonly PlainKind<{kind.FullName}> {kind.Field} = new({id}, \"{kind.Name}\", To.{kind.To}, {write}, {read});");
+                $"    private static readonly PlainKind<{kind.FullName}> {kind.Field} = new({id}, \"{kind.Name}\", To.{kind.To}, {write}, {read}{equality});");
         }
 
         source.AppendLine();
@@ -327,6 +379,11 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         source.AppendLine("internal static partial class ComponentCodecs");
         source.AppendLine("{");
         source.Append(codecs.Methods);
+        source.AppendLine("}");
+        source.AppendLine();
+        source.AppendLine("internal static class ComponentEquality");
+        source.AppendLine("{");
+        source.Append(codecs.Equalities);
         source.AppendLine("}");
         source.AppendLine();
         foreach (Kind kind in kinds)
@@ -376,32 +433,146 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _signatures = new(StringComparer.Ordinal);
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _equalities = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _coverageChecked = new(StringComparer.Ordinal);
 
         public StringBuilder Methods { get; } = new();
 
+        public StringBuilder Equalities { get; } = new();
+
         public string NameOf(ITypeSymbol type) => _names[Key(type)];
 
-        public static bool HoldsEntityId(ITypeSymbol type, HashSet<string> visited)
+        public static bool HoldsEntityId(ITypeSymbol type, INamedTypeSymbol entityId, HashSet<string> visited)
         {
-            if (type.ToDisplayString() == ENTITY_ID)
+            if (SymbolEqualityComparer.Default.Equals(type, entityId))
                 return true;
             if (!visited.Add(Key(type)))
                 return false;
             if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
-                return HoldsEntityId(nullable.TypeArguments[0], visited);
+                return HoldsEntityId(nullable.TypeArguments[0], entityId, visited);
             if (IsImmutableArray(type, out ITypeSymbol? element))
-                return HoldsEntityId(element!, visited);
+                return HoldsEntityId(element!, entityId, visited);
             if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct } named)
                 return false;
             if (FindConstructor(named) is not { } constructor)
                 return false;
             foreach (IParameterSymbol parameter in constructor.Parameters)
             {
-                if (HoldsEntityId(parameter.Type, visited))
+                if (HoldsEntityId(parameter.Type, entityId, visited))
                     return true;
             }
 
             return false;
+        }
+
+        private static bool HoldsArray(ITypeSymbol type, HashSet<string> visited)
+        {
+            if (type.SpecialType != SpecialType.None)
+                return false;
+            if (!visited.Add(Key(type)))
+                return false;
+            if (IsImmutableArray(type, out _))
+                return true;
+            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+                return HoldsArray(nullable.TypeArguments[0], visited);
+            if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct } named)
+                return false;
+            if (FindConstructor(named) is not { } constructor)
+                return false;
+            foreach (IParameterSymbol parameter in constructor.Parameters)
+            {
+                if (HoldsArray(parameter.Type, visited))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public string? RequireEquality(ITypeSymbol type, List<string> problems)
+        {
+            if (!HoldsArray(type, []))
+                return null;
+            string name = "Equal" + Reserve(type);
+            if (!_equalities.Add(Key(type)))
+                return name;
+            StringBuilder body = new();
+            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            {
+                ITypeSymbol inner = nullable.TypeArguments[0];
+                body.AppendLine("        if (a.HasValue != b.HasValue)");
+                body.AppendLine("            return false;");
+                body.AppendLine("        if (!a.HasValue)");
+                body.AppendLine("            return true;");
+                body.AppendLine($"        return {CompareExpression(inner, "a.Value", "b.Value", problems)};");
+            }
+            else if (IsImmutableArray(type, out ITypeSymbol? element))
+            {
+                body.AppendLine("        if (a.IsDefault || b.IsDefault)");
+                body.AppendLine("            return a.IsDefault == b.IsDefault;");
+                body.AppendLine("        if (a.Length != b.Length)");
+                body.AppendLine("            return false;");
+                body.AppendLine("        for (int i = 0; i < a.Length; i++)");
+                body.AppendLine("        {");
+                body.AppendLine($"            if (!{CompareExpression(element!, "a[i]", "b[i]", problems)})");
+                body.AppendLine("                return false;");
+                body.AppendLine("        }");
+                body.AppendLine();
+                body.AppendLine("        return true;");
+            }
+            else
+            {
+                INamedTypeSymbol named = (INamedTypeSymbol)type;
+                IMethodSymbol constructor = FindConstructor(named)!;
+                CheckCoverage(named, constructor, problems);
+                foreach (IParameterSymbol parameter in constructor.Parameters)
+                {
+                    if (FindProperty(named, parameter.Name) is not { } property)
+                        continue;
+                    string a = "a." + property.Name;
+                    string b = "b." + property.Name;
+                    body.AppendLine($"        if (!{CompareExpression(parameter.Type, a, b, problems)})");
+                    body.AppendLine("            return false;");
+                }
+
+                body.AppendLine("        return true;");
+            }
+
+            Equalities.AppendLine($"    public static bool {name}({Full(type)} a, {Full(type)} b)");
+            Equalities.AppendLine("    {");
+            Equalities.Append(body);
+            Equalities.AppendLine("    }");
+            Equalities.AppendLine();
+            return name;
+        }
+
+        private string CompareExpression(ITypeSymbol type, string a, string b, List<string> problems)
+        {
+            if (RequireEquality(type, problems) is { } method)
+                return $"{method}({a}, {b})";
+            return $"global::System.Collections.Generic.EqualityComparer<{Full(type)}>.Default.Equals({a}, {b})";
+        }
+
+        private void CheckCoverage(INamedTypeSymbol type, IMethodSymbol constructor, List<string> problems)
+        {
+            if (!_coverageChecked.Add(Key(type)))
+                return;
+            HashSet<string> covered = new(StringComparer.Ordinal);
+            foreach (IParameterSymbol parameter in constructor.Parameters)
+            {
+                if (FindProperty(type, parameter.Name) is { } property)
+                    covered.Add(property.Name);
+            }
+
+            foreach (ISymbol member in type.GetMembers())
+            {
+                if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
+                    continue;
+                string stored = field.Name;
+                if (field.AssociatedSymbol is IPropertySymbol property)
+                    stored = property.Name;
+                if (!covered.Contains(stored))
+                    problems.Add($"{type.ToDisplayString()}.{stored} is not a parameter of its widest public constructor");
+            }
         }
 
         public string Require(ITypeSymbol type, List<string> problems)
@@ -410,7 +581,6 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
             if (_signatures.TryGetValue(key, out string? known))
                 return known;
             string name = Reserve(type);
-            _names[key] = name;
             _signatures[key] = "...";
             string signature;
             StringBuilder write = new();
@@ -502,11 +672,14 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                     continue;
                 }
 
+                if (IsNullableString(parameter.Type))
+                    problems.Add($"{named.ToDisplayString()}.{property.Name} is a string?: null would arrive as an empty string");
                 fields.Add($"{Field(parameter.Type, problems)} {property.Name}");
                 write.AppendLine($"        {WriteStatement(parameter.Type, "value." + property.Name)}");
                 arguments.Add(ReadExpression(parameter.Type));
             }
 
+            CheckCoverage(named, constructor, problems);
             read = $"new {Full(type)}({string.Join(", ", arguments)})";
             return $"{named.Name}({string.Join(",", fields)})";
         }
@@ -534,6 +707,8 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
 
         private string WriteStatement(ITypeSymbol type, string value)
         {
+            if (type.SpecialType == SpecialType.System_String)
+                return $"{IO}.WriteString(writer, {value});";
             if (Leaf(type) is not null)
                 return $"writer.Write({value});";
             if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying })
@@ -569,6 +744,13 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                 SpecialType.System_String => ("string", $"{IO}.ReadString(reader)"),
                 _ => null,
             };
+        }
+
+        private static bool IsNullableString(ITypeSymbol type)
+        {
+            if (type.SpecialType != SpecialType.System_String)
+                return false;
+            return type.NullableAnnotation == NullableAnnotation.Annotated;
         }
 
         private static bool IsImmutableArray(ITypeSymbol type, out ITypeSymbol? element)
@@ -613,6 +795,9 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
 
         private string Reserve(ITypeSymbol type)
         {
+            string key = Key(type);
+            if (_names.TryGetValue(key, out string? reserved))
+                return reserved;
             StringBuilder name = new();
             foreach (char c in type.ToDisplayString())
             {
@@ -626,6 +811,7 @@ public sealed class ComponentRegistryGenerator : IIncrementalGenerator
                 suffix++;
             }
 
+            _names[key] = candidate;
             return candidate;
         }
 

@@ -42,7 +42,7 @@ public readonly record struct EndMatch : IAdminOnly;
 public readonly record struct SendChat(string Text) : IChatLine;
 
 [Command]
-[Verb("roll", Description = "Roll a number from 1 to 100 for everyone to see.")]
+[Verb("roll", Description = "Roll a number from 1 to 100 for everyone to see.", IsForEveryone = true)]
 public readonly record struct RollDice : IChatLine;
 
 [Command]

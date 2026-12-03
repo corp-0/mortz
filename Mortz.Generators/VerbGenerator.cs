@@ -13,6 +13,9 @@ public sealed class VerbGenerator : IIncrementalGenerator
     private const string COMMAND_ATTRIBUTE = "Mortz.Core.Ecs.CommandAttribute";
     private const string VERB_ATTRIBUTE = "Mortz.Core.Ecs.VerbAttribute";
     private const string MAY_OMIT_ATTRIBUTE = "Mortz.Core.Ecs.MayOmitAttribute";
+    private const string ADMIN_ONLY_INTERFACE = "Mortz.Core.Commands.IAdminOnly";
+    private const string CHEAT_INTERFACE = "Mortz.Core.Commands.ICheat";
+    private const string FOR_EVERYONE_ARGUMENT = "IsForEveryone";
     private const string READER_BASE = "Mortz.Client.Console.ConsoleArg<T>";
     private const string CONSOLE = "global::Mortz.Client.Console";
 
@@ -36,6 +39,17 @@ public sealed class VerbGenerator : IIncrementalGenerator
         "{0} and {1} are both the verb '{2}'",
         "Mortz.Verbs", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor _verbWithoutGate = new(
+        "MZ5024", "[Verb] open to everyone by accident",
+        "{0} has [Verb] but neither ICheat nor IAdminOnly: gate it, or say [Verb(..., " + FOR_EVERYONE_ARGUMENT +
+        " = true)] if every player may use it",
+        "Mortz.Verbs", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor _missingType = new(
+        "MZ5025", "Verb gate type not found",
+        "{0} was not found in Mortz.Core: verbs are gated by it, so a rename or move must update VerbGenerator",
+        "Mortz.Verbs", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         context.RegisterSourceOutput(context.CompilationProvider, static (output, compilation) => Emit(output, compilation));
@@ -57,6 +71,10 @@ public sealed class VerbGenerator : IIncrementalGenerator
         }
 
         if (core is null)
+            return;
+        INamedTypeSymbol? adminOnly = Resolve(output, core, ADMIN_ONLY_INTERFACE);
+        INamedTypeSymbol? cheat = Resolve(output, core, CHEAT_INTERFACE);
+        if (adminOnly is null || cheat is null)
             return;
 
         bool isValid = true;
@@ -97,6 +115,13 @@ public sealed class VerbGenerator : IIncrementalGenerator
                 continue;
             }
 
+            if (!HasStatedAudience(type, attribute, adminOnly, cheat))
+            {
+                output.ReportDiagnostic(Diagnostic.Create(_verbWithoutGate, Location.None, type.Name));
+                isValid = false;
+                continue;
+            }
+
             Verb? verb = ReadVerb(output, type, attribute, readers);
             if (verb is null)
             {
@@ -118,6 +143,35 @@ public sealed class VerbGenerator : IIncrementalGenerator
         if (!isValid)
             return;
         output.AddSource("CommandVerbs.g.cs", SourceText.From(EmitVerbs(verbs.Values), Encoding.UTF8));
+    }
+
+    private static INamedTypeSymbol? Resolve(SourceProductionContext output, IAssemblySymbol core,
+        string metadataName)
+    {
+        INamedTypeSymbol? type = core.GetTypeByMetadataName(metadataName);
+        if (type is null)
+            output.ReportDiagnostic(Diagnostic.Create(_missingType, Location.None, metadataName));
+        return type;
+    }
+
+    private static bool HasStatedAudience(INamedTypeSymbol type, AttributeData verb, INamedTypeSymbol adminOnly,
+        INamedTypeSymbol cheat)
+    {
+        foreach (INamedTypeSymbol implemented in type.AllInterfaces)
+        {
+            if (SymbolEqualityComparer.Default.Equals(implemented, cheat))
+                return true;
+            if (SymbolEqualityComparer.Default.Equals(implemented, adminOnly))
+                return true;
+        }
+
+        foreach (KeyValuePair<string, TypedConstant> named in verb.NamedArguments)
+        {
+            if (named.Key == FOR_EVERYONE_ARGUMENT && named.Value.Value is true)
+                return true;
+        }
+
+        return false;
     }
 
     private static void CollectTypes(INamespaceSymbol scope, List<INamedTypeSymbol> found)

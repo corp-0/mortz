@@ -7,6 +7,14 @@ public static class ComponentIo
     public const int MAX_STRING_BYTES = 4 * 1024;
     public const int MAX_ARRAY_ELEMENTS = 64 * 1024;
 
+    public static void WriteString(BinaryWriter writer, string? value)
+    {
+        string text = value ?? "";
+        if (Encoding.UTF8.GetByteCount(text) > MAX_STRING_BYTES)
+            text = text[..CountCharsThatFit(text)];
+        writer.Write(text);
+    }
+
     public static string ReadString(BinaryReader reader)
     {
         int byteLength = Read7BitEncodedInt(reader);
@@ -52,6 +60,21 @@ public static class ComponentIo
     {
         int count = ReadCount(reader);
         return reader.ReadBytes(count);
+    }
+
+    private static int CountCharsThatFit(string text)
+    {
+        int byteCount = 0;
+        int charCount = 0;
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            byteCount += rune.Utf8SequenceLength;
+            if (byteCount > MAX_STRING_BYTES)
+                break;
+            charCount += rune.Utf16SequenceLength;
+        }
+
+        return charCount;
     }
 
     private static void EnsureRemaining(BinaryReader reader, long required)

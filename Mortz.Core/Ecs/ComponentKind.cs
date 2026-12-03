@@ -35,9 +35,17 @@ public sealed class PlainKind<T>(
     string name,
     To to,
     Action<BinaryWriter, T> write,
-    Func<BinaryReader, T> read) : PlainKind(id, name, to) where T : struct
+    Func<BinaryReader, T> read,
+    Func<T, T, bool>? areEqual = null) : PlainKind(id, name, to) where T : struct
 {
     public override Type ValueType => typeof(T);
+
+    internal bool AreEqual(T before, T after)
+    {
+        if (areEqual is null)
+            return EqualityComparer<T>.Default.Equals(before, after);
+        return areEqual(before, after);
+    }
 
     public override ComponentValue? Read(Entity entity)
     {

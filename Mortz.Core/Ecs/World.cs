@@ -483,7 +483,8 @@ public sealed class World : IDisposable
         }
 
         T before = entity.Ref<T>();
-        if (EqualityComparer<T>.Default.Equals(before, component))
+        PlainKind<T> kind = (PlainKind<T>)Registry.Of<T>();
+        if (kind.AreEqual(before, component))
             return;
         SetRaw(id, component);
         if (IsJournaling)
